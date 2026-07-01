@@ -1,0 +1,5 @@
+/.artifacts/
+
+# Rust build output.
+target/
+
