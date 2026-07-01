@@ -23,3 +23,13 @@ test:
     test ! -e "$tmp/smoke/cargo-generate.toml"
     cargo test --manifest-path "$tmp/smoke/Cargo.toml" --quiet
     echo "RESULT scope=test status=PASS"
+
+# Apply Markdown formatting in place (md module synced from shared tooling).
+[group('quality')]
+fmt:
+    just md fmt
+
+# Read-only quality gate: Markdown formatting drift.
+[group('quality')]
+fmt-check:
+    just md fmt-check
