@@ -1,0 +1,37 @@
+# justfile.snippet — add these to the HOST repo's justfile (this crate is an embedded
+# workspace member, NOT a standalone repo: there is no `install` recipe and no install shim).
+#
+# 1. Add the crate to the host workspace's root `Cargo.toml`:
+#        [workspace]
+#        members = [ ..., "tools/{{project-name}}" ]
+#    (adjust the path to wherever the crate was generated)
+#
+# 2. Add one-line forwarder recipes — recipe bodies stay thin; logic lives in the verbs.
+
+# One-time dev-host setup: installs the toolchain (bootstrap.sh) then runs the Rust bootstrap verb.
+bootstrap *args:
+    sh tools/{{project-name}}/bootstrap.sh {% raw %}{{ args }}{% endraw %}
+
+# Apply the repo's standard formatters in place.
+fmt *args:
+    cargo run --quiet -p {{project-name}} -- fmt {% raw %}{{ args }}{% endraw %}
+
+# Read-only quality gate: formatter checks plus linter checks.
+fmt-check *args:
+    cargo run --quiet -p {{project-name}} -- fmt-check {% raw %}{{ args }}{% endraw %}
+
+# Apply machine-applicable fixes, then normalize formatting.
+fix *args:
+    cargo run --quiet -p {{project-name}} -- fix {% raw %}{{ args }}{% endraw %}
+
+# Run the test suite (terse). --verbose streams logs; --e2e / --all select scope (exclusive).
+test *args:
+    cargo run --quiet -p {{project-name}} -- test {% raw %}{{ args }}{% endraw %}
+
+# Run the app/service locally. -r/--release runs the optimized build.
+up *args:
+    cargo run --quiet -p {{project-name}} -- up {% raw %}{{ args }}{% endraw %}
+
+# Build the release artifact (runs the `test --all` preflight unless -f/--force).
+ship *args:
+    cargo run --quiet -p {{project-name}} -- ship {% raw %}{{ args }}{% endraw %}
