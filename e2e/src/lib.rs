@@ -2,6 +2,7 @@
 //! a PATH-allowlist sandbox, and captured process runs. The journeys live in `tests/`.
 
 pub mod generate;
+pub mod host_repo;
 pub mod run;
 #[cfg(unix)]
 pub mod sandbox;
