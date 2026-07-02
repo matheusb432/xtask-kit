@@ -11,7 +11,7 @@ test *args:
     cargo test --manifest-path e2e/Cargo.toml --quiet {{ args }}
     @echo "RESULT scope=test status=PASS"
 
-# Apply Markdown formatting in place (md module synced from shared tooling).
+# Apply Markdown formatting in place.
 [group('quality')]
 fmt:
     just md fmt

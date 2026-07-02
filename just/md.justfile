@@ -1,4 +1,4 @@
-# Markdown formatting (mdformat) — synced from shared tooling by `shared tooling repos sync-mdformat`.
+# Markdown formatting (mdformat).
 # Driven off `git ls-files` so gitignored files (vendored skills, plans, build dirs) are never touched.
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 set working-directory := '..'
