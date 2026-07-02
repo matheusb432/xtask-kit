@@ -1,0 +1,12 @@
+[package]
+name = "xtask-kit-e2e"
+version = "0.1.0"
+edition = "2024"
+# Dev-only e2e harness for the template repo: never published, not a workspace member
+# (the repo root must stay a pure template repo with no root Cargo.toml).
+publish = false
+
+[dependencies]
+anyhow = "1"
+tempfile = "3"
+walkdir = "2"
