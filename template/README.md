@@ -26,7 +26,7 @@ See `justfile.snippet`:
 
 ## Formatters
 
-`fmt` / `fmt-check` need no setup: stable `cargo fmt` plus clippy. Two repo-root markers opt into more:
+`fmt` / `fmt-check` need no setup: both run stable `cargo fmt`, and `fmt-check` also runs clippy. Two repo-root markers opt into more:
 
 - `.rustfmt-nightly` (one line, e.g. `nightly-2025-11-01`) — run rustfmt under that pinned nightly, enabling nightly-only `rustfmt.toml` keys.
 - `.mdformat.toml` — also format Markdown with mdformat (provisioned on demand via `uvx`).
