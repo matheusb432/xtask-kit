@@ -30,7 +30,10 @@ pub(crate) struct ProcessRunner;
 
 impl StepRunner for ProcessRunner {
     fn run(&self, step: &Step) -> Result<()> {
-        let status = Command::new(step.program()).args(step.argv()).status()?;
+        let status = Command::new(step.program())
+            .args(step.argv())
+            .status()
+            .with_context(|| format!("spawning {}", step.label()))?;
         if !status.success() {
             bail!(
                 "{} failed (exit {})",
@@ -52,7 +55,10 @@ impl StepRunner for ProcessRunner {
 
 /// Runs `program args…`, tagging a non-zero exit with `label`.
 pub(crate) fn run(label: &str, program: &str, args: &[&str]) -> Result<()> {
-    let status = Command::new(program).args(args).status()?;
+    let status = Command::new(program)
+        .args(args)
+        .status()
+        .with_context(|| format!("spawning {label}"))?;
     if !status.success() {
         bail!("{label} failed (exit {})", status.code().unwrap_or(-1));
     }
@@ -61,7 +67,10 @@ pub(crate) fn run(label: &str, program: &str, args: &[&str]) -> Result<()> {
 
 /// Runs `program args…` and captures stdout as UTF-8; errors on non-zero exit.
 pub(crate) fn capture(label: &str, program: &str, args: &[&str]) -> Result<String> {
-    let out = Command::new(program).args(args).output()?;
+    let out = Command::new(program)
+        .args(args)
+        .output()
+        .with_context(|| format!("spawning {label}"))?;
     if !out.status.success() {
         bail!("{label} failed (exit {})", out.status.code().unwrap_or(-1));
     }
@@ -86,6 +95,12 @@ mod tests {
     fn run_err_on_false() {
         let err = run("boom", "false", &[]).unwrap_err();
         assert!(err.to_string().contains("boom failed"));
+    }
+
+    #[test]
+    fn run_contextualizes_a_missing_program() {
+        let err = run("mdformat", "definitely-not-a-real-binary-xyz", &[]).unwrap_err();
+        assert!(err.to_string().contains("spawning mdformat"));
     }
 
     #[test]
