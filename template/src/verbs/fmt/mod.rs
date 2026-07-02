@@ -92,7 +92,8 @@ fn nightly_pin() -> Result<Option<String>> {
 }
 
 /// Parses a present [`NIGHTLY_FILE`] marker's contents into a toolchain name.
-/// A blank marker is a misconfiguration — erroring beats spawning a broken `cargo +` (no toolchain).
+/// A blank marker is a misconfiguration — erroring beats spawning a broken `cargo +` (no
+/// toolchain).
 fn parse_nightly_pin(raw: &str) -> Result<String> {
     let pin = raw.trim();
     if pin.is_empty() {

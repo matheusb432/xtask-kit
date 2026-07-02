@@ -1,6 +1,7 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
 mod? md 'just/md.justfile'
+mod? rust 'just/rust.justfile'
 
 _default:
     @just --list --unsorted
@@ -11,12 +12,14 @@ test *args:
     cargo test --manifest-path e2e/Cargo.toml --quiet {{ args }}
     @echo "RESULT scope=test status=PASS"
 
-# Apply Markdown formatting in place.
+# Apply every formatter (Markdown + Rust) in place.
 [group('quality')]
 fmt:
     just md fmt
+    just rust fmt
 
-# Read-only quality gate: Markdown formatting drift.
+# Read-only quality gate: Markdown + Rust formatting drift.
 [group('quality')]
 fmt-check:
     just md fmt-check
+    just rust fmt-check

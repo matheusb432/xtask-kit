@@ -2,8 +2,7 @@
 //! the READMEs document: workspace member + `justfile.snippet` paste. Anything this scaffolder
 //! must do beyond the documented steps is a devex gap — fix the docs, not this file.
 
-use std::fs;
-use std::path::Path;
+use std::{fs, path::Path};
 
 use anyhow::{Result, ensure};
 use tempfile::TempDir;

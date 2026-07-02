@@ -1,7 +1,6 @@
 //! Captured child-process runs and `RESULT scope=… status=…` contract assertions.
 
-use std::path::Path;
-use std::process::Command;
+use std::{path::Path, process::Command};
 
 use anyhow::{Context, Result, ensure};
 
@@ -115,7 +114,13 @@ mod tests {
     #[test]
     fn run_in_injects_child_env() {
         let dir = std::env::temp_dir();
-        let out = run_in(&dir, "sh", &["-c", "echo $E2E_PROBE"], &[("E2E_PROBE", "42")]).unwrap();
+        let out = run_in(
+            &dir,
+            "sh",
+            &["-c", "echo $E2E_PROBE"],
+            &[("E2E_PROBE", "42")],
+        )
+        .unwrap();
         assert_eq!(out.stdout.trim(), "42");
     }
 }

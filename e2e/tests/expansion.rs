@@ -44,7 +44,10 @@ fn template_expands_clean_and_generated_tests_pass() -> Result<()> {
         !snippet.contains("doctor"),
         "doctor recipe leaked into the snippet"
     );
-    assert!(!crate_dir.join("doctor.toml").exists(), "doctor.toml leaked");
+    assert!(
+        !crate_dir.join("doctor.toml").exists(),
+        "doctor.toml leaked"
+    );
     assert!(
         !crate_dir.join("cargo-generate.toml").exists(),
         "cargo-generate.toml leaked"

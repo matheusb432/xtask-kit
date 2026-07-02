@@ -2,9 +2,11 @@
 //! (symlinked real tools + test-authored stubs) and a scratch HOME. `cargo` is deliberately
 //! absent unless a test stubs it — that absence is the "new box".
 
-use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::{Path, PathBuf};
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use tempfile::TempDir;
