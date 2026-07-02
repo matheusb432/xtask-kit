@@ -24,7 +24,7 @@ fmt-check *args:
 fix *args:
     cargo run --quiet -p {{project-name}} -- fix {% raw %}{{ args }}{% endraw %}
 
-# Run the test suite (terse). --verbose streams logs; --e2e / --all select scope (exclusive).
+# Run the test suite (terse). --verbose streams logs; --scope unit|e2e|all selects scope.
 test *args:
     cargo run --quiet -p {{project-name}} -- test {% raw %}{{ args }}{% endraw %}
 
@@ -32,6 +32,6 @@ test *args:
 up *args:
     cargo run --quiet -p {{project-name}} -- up {% raw %}{{ args }}{% endraw %}
 
-# Build the release artifact (runs the `test --all` preflight unless -f/--force).
+# Build the release artifact (runs the full-suite test preflight unless -f/--force).
 ship *args:
     cargo run --quiet -p {{project-name}} -- ship {% raw %}{{ args }}{% endraw %}

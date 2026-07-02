@@ -37,7 +37,7 @@ See `justfile.snippet`:
 2. Add a `cli::Command` arm (its doc comment is the `--help` text) and a dispatch line in `main.rs`.
 3. Add an arg-surface test in `tests/cli.rs`.
 
-`test` / `up` / `ship` ship as stubs with the full flag surface — keep the flags, replace the noop bodies. Express mutually-exclusive flags with clap's `conflicts_with` (see `test`'s `--e2e`/`--all`), and route runs through `src/proc.rs`.
+`test` / `up` / `ship` ship as stubs with the full flag surface — keep the flags, replace the noop bodies. Let clap validate the surface (`ValueEnum` for closed choices like `test --scope`, `conflicts_with` for exclusive flags) instead of runtime guards, and route runs through `src/proc.rs`.
 
 ## Build & test
 

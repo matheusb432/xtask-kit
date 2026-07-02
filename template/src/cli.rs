@@ -14,7 +14,8 @@ pub(crate) struct Cli {
 }
 
 /// One arm per automation verb, each dispatched to its [`crate::verbs`] module.
-/// Express mutually-exclusive flags with clap's `conflicts_with`, never a runtime guard.
+/// Let clap validate the surface — `ValueEnum` for closed choices, `conflicts_with` for
+/// exclusive flags — never a runtime guard.
 #[derive(Subcommand)]
 pub(crate) enum Command {
     /// Format the repo in place (stable rustfmt; nightly rustfmt and mdformat are marker-gated).
@@ -29,6 +30,6 @@ pub(crate) enum Command {
     Test(TestArgs),
     /// Run the app/service locally. (Stub.)
     Up(UpArgs),
-    /// Build the release artifact, preflighting `test --all` unless forced. (Stub.)
+    /// Build the release artifact, preflighting the full test suite unless forced. (Stub.)
     Ship(ShipArgs),
 }

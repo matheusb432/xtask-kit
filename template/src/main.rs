@@ -27,7 +27,7 @@ fn run(command: cli::Command) -> Result<()> {
         Command::FmtCheck => verbs::fmt::fmt_check(),
         Command::Fix(fix) => verbs::fmt::fix(&fix.args),
         Command::Bootstrap => verbs::bootstrap::run(),
-        Command::Test(test) => verbs::test::run(test.scope(), test.verbose),
+        Command::Test(test) => verbs::test::run(test.scope, test.verbose),
         Command::Up(up) => verbs::up::run(up.profile()),
         Command::Ship(ship) => verbs::ship::run(ship.force),
     }

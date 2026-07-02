@@ -1,6 +1,7 @@
 //! Arg-surface tests: build the binary and assert the verb surface clap derives. Add a case
-//! per real verb, and assert the *message* on conflicts (`contains("cannot be used with")`),
-//! not a bare exit-2 (exit 2 also fires on an unknown subcommand).
+//! per real verb, and assert the *message* on rejections (`contains("invalid value")`,
+//! `contains("cannot be used with")`), not a bare exit-2 (exit 2 also fires on an unknown
+//! subcommand).
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -57,18 +58,18 @@ fn test_exposes_its_flags() {
         .assert()
         .success()
         .stdout(predicates::str::contains("--verbose"))
-        .stdout(predicates::str::contains("--e2e"))
-        .stdout(predicates::str::contains("--all"));
+        .stdout(predicates::str::contains("--scope"))
+        .stdout(predicates::str::contains("unit, e2e, all"));
 }
 
 #[test]
-fn test_e2e_and_all_are_mutually_exclusive() {
+fn test_rejects_an_unknown_scope() {
     Command::cargo_bin("{{project-name}}")
         .unwrap()
-        .args(["test", "--e2e", "--all"])
+        .args(["test", "--scope", "bogus"])
         .assert()
         .failure()
-        .stderr(predicates::str::contains("cannot be used with"));
+        .stderr(predicates::str::contains("invalid value"));
 }
 
 #[test]
