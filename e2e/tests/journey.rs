@@ -23,7 +23,10 @@ fn fresh_host_journey_boots_tests_and_serves() -> Result<()> {
         .expect_success()?
         .expect_result("ship", "PASS")?;
 
-    // clap's value validation must propagate through the forwarder recipe.
+    // clap's validation contracts must propagate through the forwarder recipe.
+    let conflict = run::just(root, &["test", "--e2e", "--all"])?;
+    assert!(!conflict.success, "conflicting scopes must fail");
+    assert!(conflict.stderr.contains("cannot be used with"));
     let invalid = run::just(root, &["test", "--scope", "bogus"])?;
     assert!(!invalid.success, "an unknown scope must fail");
     assert!(invalid.stderr.contains("invalid value"));

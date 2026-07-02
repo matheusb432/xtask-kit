@@ -59,7 +59,9 @@ fn test_exposes_its_flags() {
         .success()
         .stdout(predicates::str::contains("--verbose"))
         .stdout(predicates::str::contains("--scope"))
-        .stdout(predicates::str::contains("unit, e2e, all"));
+        .stdout(predicates::str::contains("unit, e2e, all"))
+        .stdout(predicates::str::contains("--e2e"))
+        .stdout(predicates::str::contains("--all"));
 }
 
 #[test]
@@ -70,6 +72,16 @@ fn test_rejects_an_unknown_scope() {
         .assert()
         .failure()
         .stderr(predicates::str::contains("invalid value"));
+}
+
+#[test]
+fn test_e2e_and_all_are_mutually_exclusive() {
+    Command::cargo_bin("{{project-name}}")
+        .unwrap()
+        .args(["test", "--e2e", "--all"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("cannot be used with"));
 }
 
 #[test]

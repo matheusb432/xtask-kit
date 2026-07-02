@@ -5,15 +5,27 @@ use clap::{Args, ValueEnum};
 
 use crate::proc::{self, Status};
 
-/// Flags for the `test` verb.
+/// Flags for the `test` verb. `--e2e`/`--all` are parse-time shorthands that feed `--scope`
+/// through clap's conditional defaults; handlers only ever see a [`Scope`].
 #[derive(Args)]
 pub(crate) struct TestArgs {
     /// Stream full tool logs live instead of the terse default.
     #[arg(long)]
     pub(crate) verbose: bool,
     /// Which part of the suite to run.
-    #[arg(long, value_enum, default_value_t = Scope::Unit)]
+    #[arg(
+        long,
+        value_enum,
+        default_value_t = Scope::Unit,
+        default_value_ifs = [("e2e", "true", "e2e"), ("all", "true", "all")]
+    )]
     pub(crate) scope: Scope,
+    /// Shorthand for `--scope e2e`.
+    #[arg(long, conflicts_with_all = ["all", "scope"])]
+    e2e: bool,
+    /// Shorthand for `--scope all`.
+    #[arg(long, conflicts_with = "scope")]
+    all: bool,
 }
 
 /// Which part of the suite runs; clap parses `--scope` straight into this.
@@ -44,4 +56,36 @@ pub(crate) fn run(scope: Scope, verbose: bool) -> Result<()> {
     proc::run("test", "true", &[])?;
     proc::result("test", Status::Pass);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+
+    #[derive(Parser)]
+    struct Harness {
+        #[command(flatten)]
+        args: TestArgs,
+    }
+
+    fn scope_of(argv: &[&str]) -> Scope {
+        Harness::try_parse_from(argv).unwrap().args.scope
+    }
+
+    #[test]
+    fn shorthands_and_scope_agree() {
+        assert_eq!(scope_of(&["t"]), Scope::Unit);
+        assert_eq!(scope_of(&["t", "--e2e"]), Scope::E2e);
+        assert_eq!(scope_of(&["t", "--all"]), Scope::All);
+        assert_eq!(scope_of(&["t", "--scope", "e2e"]), Scope::E2e);
+    }
+
+    #[test]
+    fn ambiguous_scope_selections_conflict() {
+        assert!(Harness::try_parse_from(["t", "--e2e", "--all"]).is_err());
+        assert!(Harness::try_parse_from(["t", "--scope", "unit", "--e2e"]).is_err());
+        assert!(Harness::try_parse_from(["t", "--scope", "unit", "--all"]).is_err());
+    }
 }

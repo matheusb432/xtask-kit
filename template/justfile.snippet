@@ -24,7 +24,7 @@ fmt-check *args:
 fix *args:
     cargo run --quiet -p {{project-name}} -- fix {% raw %}{{ args }}{% endraw %}
 
-# Run the test suite (terse). --verbose streams logs; --scope unit|e2e|all selects scope.
+# Run the test suite (terse). --verbose streams logs; --scope unit|e2e|all (or --e2e / --all).
 test *args:
     cargo run --quiet -p {{project-name}} -- test {% raw %}{{ args }}{% endraw %}
 
