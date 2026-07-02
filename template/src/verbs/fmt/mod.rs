@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::Args;
 
 use crate::{
@@ -88,7 +88,19 @@ fn nightly_pin() -> Result<Option<String>> {
     }
     let raw = std::fs::read_to_string(NIGHTLY_FILE)
         .with_context(|| format!("reading {NIGHTLY_FILE} (run from the repo root)"))?;
-    Ok(Some(raw.trim().to_string()))
+    parse_nightly_pin(&raw).map(Some)
+}
+
+/// Parses a present [`NIGHTLY_FILE`] marker's contents into a toolchain name.
+/// A blank marker is a misconfiguration — erroring beats spawning a broken `cargo +` (no toolchain).
+fn parse_nightly_pin(raw: &str) -> Result<String> {
+    let pin = raw.trim();
+    if pin.is_empty() {
+        bail!(
+            "{NIGHTLY_FILE} is empty; write a toolchain name (e.g. nightly-2025-11-01) or remove the file"
+        );
+    }
+    Ok(pin.to_string())
 }
 
 /// Tracked + untracked-but-not-ignored Markdown files (NUL-split `git ls-files`), so
@@ -112,4 +124,23 @@ fn markdown_files() -> Result<Vec<String>> {
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nightly_pin_trims_the_toolchain_name() {
+        assert_eq!(
+            parse_nightly_pin("  nightly-2025-11-01\n").unwrap(),
+            "nightly-2025-11-01"
+        );
+    }
+
+    #[test]
+    fn blank_nightly_marker_is_rejected() {
+        assert!(parse_nightly_pin("").is_err());
+        assert!(parse_nightly_pin("   \n\t").is_err());
+    }
 }
