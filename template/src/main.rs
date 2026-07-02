@@ -8,11 +8,12 @@
 use anyhow::Result;
 use clap::Parser;
 
+use crate::proc::Status;
+
 mod cli;
 mod fmt;
 mod proc;
-#[path = "lib/mod.rs"]
-mod shared;
+mod task;
 
 fn main() {
     if let Err(e) = run(cli::Cli::parse()) {
@@ -39,14 +40,13 @@ fn run(cli: cli::Cli) -> Result<()> {
 fn bootstrap() -> Result<()> {
     // TODO: replace with the real bring-up steps (e.g. `npm install`, fixtures, links).
     proc::run("noop", "true", &[])?;
-    proc::result("bootstrap", "PASS");
+    proc::result("bootstrap", Status::Pass);
     Ok(())
 }
 
 /// Run the test suite. Terse by default; `--verbose` opts into full output. `--e2e`/`--all`
 /// select scope (clap enforces their exclusivity). Stub — replace the noop with the real runner,
-/// e.g. `proc::run("test", "cargo", &["test", "--quiet"])`, dropping `--quiet`/adding
-/// `-- --nocapture` under `--verbose`.
+/// e.g. `proc::run("test", "cargo", &["test", "--quiet"])`.
 fn test(verbose: bool, e2e: bool, all: bool) -> Result<()> {
     let scope = if e2e {
         "e2e"
@@ -60,7 +60,7 @@ fn test(verbose: bool, e2e: bool, all: bool) -> Result<()> {
     }
     // TODO: replace with the real runner for the selected scope.
     proc::run("test", "true", &[])?;
-    proc::result("test", "PASS");
+    proc::result("test", Status::Pass);
     Ok(())
 }
 
@@ -71,13 +71,12 @@ fn up(release: bool) -> Result<()> {
     eprintln!("starting app ({profile})…");
     // TODO: replace with the real launch command.
     proc::run("up", "true", &[])?;
-    proc::result("up", "PASS");
+    proc::result("up", Status::Pass);
     Ok(())
 }
 
 /// Build the release artifact. Runs the `test --all` preflight first unless `--force` (which skips
-/// only the preflight, never the build/verify). Stub — replace the noop with the real staged build
-/// (cross-build → verify artifact); keep the preflight wiring.
+/// only the preflight, never the build/verify). Stub — replace the noop with the real staged build.
 fn ship(force: bool) -> Result<()> {
     if force {
         eprintln!("ship: --force — skipping the test preflight");
@@ -86,6 +85,6 @@ fn ship(force: bool) -> Result<()> {
     }
     // TODO: replace with the real release build + artifact verification.
     proc::run("ship", "true", &[])?;
-    proc::result("ship", "PASS");
+    proc::result("ship", Status::Pass);
     Ok(())
 }

@@ -1,9 +1,9 @@
-//! Rust formatter and linter command-plan adapter.
+//! rustfmt and clippy command plans.
 
 use std::path::PathBuf;
 
 use super::FmtMode;
-use crate::shared::task::{Step, owned};
+use crate::task::Step;
 
 /// Rust formatting adapter configuration.
 #[derive(Clone, Copy)]
@@ -15,8 +15,8 @@ pub(super) struct RustfmtConfig<'config> {
 
 /// rustfmt steps: the cargo workspace via `--all`, plus excluded template files file-by-file.
 ///
-/// [`FmtMode::Write`] runs each twice so `wrap_comments` converges; [`FmtMode::Check`] is a single
-/// `--check` pass. Returns no template step when no template Rust files are present.
+/// [`FmtMode::Write`] runs each twice so `wrap_comments` converges; [`FmtMode::Check`] is a
+/// single `--check` pass. No template step when no template Rust files are present.
 pub(super) fn format_steps(config: RustfmtConfig<'_>, mode: FmtMode) -> Vec<Step> {
     let plus = format!("+{}", config.toolchain);
     let passes = match mode {
@@ -26,34 +26,40 @@ pub(super) fn format_steps(config: RustfmtConfig<'_>, mode: FmtMode) -> Vec<Step
     let mut steps = Vec::new();
 
     for _ in 0..passes {
-        let mut args = vec![plus.clone(), "fmt".into(), "--all".into()];
-        if mode == FmtMode::Check {
-            args.push("--check".into());
-        }
-        steps.push(Step::new("rustfmt:workspace", "cargo", args));
+        steps.push(
+            Step::new(
+                "rustfmt:workspace",
+                "cargo",
+                [plus.as_str(), "fmt", "--all"],
+            )
+            .args(mode.check_flag()),
+        );
     }
 
     if !config.template_files.is_empty() {
         for _ in 0..passes {
-            let mut args = owned(&[
-                "run",
-                config.toolchain,
-                "rustfmt",
-                "--edition",
-                "2024",
-                "--config-path",
-                config.config_path,
-            ]);
-            if mode == FmtMode::Check {
-                args.push("--check".into());
-            }
-            args.extend(
-                config
-                    .template_files
-                    .iter()
-                    .map(|p| p.to_string_lossy().into_owned()),
+            steps.push(
+                Step::new(
+                    "rustfmt:templates",
+                    "rustup",
+                    [
+                        "run",
+                        config.toolchain,
+                        "rustfmt",
+                        "--edition",
+                        "2024",
+                        "--config-path",
+                        config.config_path,
+                    ],
+                )
+                .args(mode.check_flag())
+                .args(
+                    config
+                        .template_files
+                        .iter()
+                        .map(|p| p.to_string_lossy().into_owned()),
+                ),
             );
-            steps.push(Step::new("rustfmt:templates", "rustup", args));
         }
     }
     steps
@@ -64,21 +70,24 @@ pub(super) fn clippy_check_step() -> Step {
     Step::new(
         "clippy",
         "cargo",
-        owned(&["clippy", "--workspace", "--all-targets"]),
+        ["clippy", "--workspace", "--all-targets"],
     )
 }
 
-/// The clippy *fix* step — applies machine-applicable fixes across the workspace, plus `extra`.
+/// The clippy *fix* step — machine-applicable fixes across the workspace, plus `extra`.
 pub(super) fn clippy_fix_step(extra: &[String]) -> Step {
-    let mut args = owned(&[
-        "clippy",
-        "--fix",
-        "--workspace",
-        "--all-targets",
-        "--allow-dirty",
-    ]);
-    args.extend(extra.iter().cloned());
-    Step::new("clippy:fix", "cargo", args)
+    Step::new(
+        "clippy:fix",
+        "cargo",
+        [
+            "clippy",
+            "--fix",
+            "--workspace",
+            "--all-targets",
+            "--allow-dirty",
+        ],
+    )
+    .args(extra.iter().cloned())
 }
 
 #[cfg(test)]
@@ -86,7 +95,7 @@ mod tests {
     use super::*;
 
     fn args_of(step: &Step) -> Vec<&str> {
-        step.args().iter().map(String::as_str).collect()
+        step.argv().iter().map(String::as_str).collect()
     }
 
     fn config(template_files: &[PathBuf]) -> RustfmtConfig<'_> {

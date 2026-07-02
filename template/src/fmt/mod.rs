@@ -1,49 +1,47 @@
-//! The `fmt`, `fmt-check`, and `fix` verbs — this repo's formatting + lint automation skeleton.
+//! The `fmt`, `fmt-check`, and `fix` verbs — formatting + lint automation.
 //!
-//! This module is the composition root for the formatting workflow. Stack-specific adapters build
-//! command plans (`rustfmt`, `clippy`, `mdformat`); the shared task runner executes those plans
-//! through a small runner port. Adapting the harness to another stack should usually mean swapping
-//! the plan adapters, not rewriting the check/fix orchestration.
+//! Stack-specific adapters build command plans (`rustfmt`, `clippy`, `mdformat`); the shared
+//! task runner executes them. Adapting to another stack means swapping the plan adapters,
+//! not rewriting the check/fix orchestration.
 
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::{
-    proc,
-    shared::{host, task},
+    proc::{self, ProcessRunner, Status},
+    task,
 };
 
 mod markdown;
 mod rust;
 mod rust_sources;
 
-/// Whether a formatter run rewrites files or only verifies they are already formatted.
-///
-/// Modeled as a type rather than a `bool` so each call site reads as its intent (`FmtMode::Check`,
-/// not `true`) and an invalid third state cannot exist.
+/// Whether a formatter run rewrites files or only reports drift.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum FmtMode {
-    /// Rewrite files in place.
     Write,
-    /// Verify only; a would-be change is reported as drift, never written.
     Check,
 }
 
-/// Marker file pinning the nightly toolchain rustfmt runs under (nightly-only knobs, stable
-/// builds).
+impl FmtMode {
+    /// The `--check` flag when verifying, `None` when writing.
+    fn check_flag(self) -> Option<&'static str> {
+        (self == Self::Check).then_some("--check")
+    }
+}
+
+/// Marker file pinning the nightly toolchain rustfmt runs under.
 const NIGHTLY_FILE: &str = ".rustfmt-nightly";
 
-/// Optional directory of scaffold/template Rust files, often excluded from the cargo workspace, so
-/// rustfmt may not reach them via `--all` — formatted file-by-file when present.
+/// Optional directory of scaffold/template Rust files outside the cargo workspace,
+/// formatted file-by-file when present.
 const TEMPLATES_DIR: &str = "templates";
 
 /// Shared rustfmt config (nightly-only keys), passed explicitly when formatting `templates/`.
 const RUSTFMT_CONFIG: &str = "rustfmt.toml";
 
-/// The mdformat plugin set, kept in lockstep with `.mdformat.toml` (gfm: tables/alerts; wikilink
-/// preserves `[[links]]`). No math plugin: backslash-LaTeX is escaped — swap this adapter for
-/// content that needs real LaTeX.
+/// The mdformat plugin set, kept in lockstep with `.mdformat.toml`.
 const MDFORMAT_WITHS: &[&str] = &[
     "mdformat-gfm",
     "mdformat-gfm-alerts",
@@ -51,64 +49,35 @@ const MDFORMAT_WITHS: &[&str] = &[
     "mdformat-frontmatter",
 ];
 
-/// Applies every formatter in place (rustfmt over the workspace + `templates/`, then mdformat).
-///
-/// # Errors
-///
-/// Returns an error if [`NIGHTLY_FILE`] cannot be read, `templates/` cannot be scanned, or any
-/// formatter fails.
+/// Applies every formatter in place.
 pub(crate) fn fmt() -> Result<()> {
-    let steps = format_steps(FmtMode::Write)?;
-    task::run_all(&host::ProcessRunner, &steps)?;
-    proc::result("fmt", "DONE");
+    task::run_all(&ProcessRunner, &format_steps(FmtMode::Write)?)?;
+    proc::result("fmt", Status::Done);
     Ok(())
 }
 
-/// Verifies formatting and runs the linter, writing nothing.
-///
-/// Every step runs even after one fails, so a single invocation reports *all* offenders. Formatter
-/// `--check` steps fail on drift; the clippy step runs at its configured lint level (warn) so it
-/// surfaces lint without failing the gate until those lints are promoted to deny.
-///
-/// # Errors
-///
-/// Returns an error listing the failed steps when a formatter would change a file (or clippy hits a
-/// hard error), if [`NIGHTLY_FILE`] cannot be read, or if a tool cannot be spawned.
+/// Verifies formatting and lints without writing. Every step runs even after one fails,
+/// so a single invocation reports all offenders.
 pub(crate) fn fmt_check() -> Result<()> {
     let mut steps = format_steps(FmtMode::Check)?;
     steps.push(rust::clippy_check_step());
-
-    task::check_all(&host::ProcessRunner, &steps, "run `just fix` / `just fmt`")?;
-    proc::result("fmt-check", "PASS");
+    task::check_all(&ProcessRunner, &steps, "run `just fix` / `just fmt`")?;
+    proc::result("fmt-check", Status::Pass);
     Ok(())
 }
 
-/// Applies every available autofix: clippy's machine-applicable fixes, then the formatters.
-///
-/// Clippy runs first (`cargo clippy --fix` over the workspace); the formatters run afterwards to
-/// normalize whatever clippy rewrote. `extra` is forwarded verbatim to clippy (e.g. `-- -W
-/// clippy::nursery`).
-///
-/// # Errors
-///
-/// Returns an error if clippy fails, [`NIGHTLY_FILE`] cannot be read, or a formatter fails.
+/// Applies clippy's machine-applicable fixes, then reformats whatever clippy rewrote.
+/// `extra` is forwarded verbatim to clippy (e.g. `-- -W clippy::nursery`).
 pub(crate) fn fix(extra: &[String]) -> Result<()> {
-    task::run_all(&host::ProcessRunner, &[rust::clippy_fix_step(extra)])?;
-    let steps = format_steps(FmtMode::Write)?;
-    task::run_all(&host::ProcessRunner, &steps)?;
-    proc::result("fix", "DONE");
+    task::run_all(&ProcessRunner, &[rust::clippy_fix_step(extra)])?;
+    task::run_all(&ProcessRunner, &format_steps(FmtMode::Write)?)?;
+    proc::result("fix", Status::Done);
     Ok(())
 }
 
-/// Builds the ordered formatter steps for `mode`: rustfmt (workspace + templates), then
-/// git-ls-files-driven mdformat.
-///
-/// # Errors
-///
-/// Returns an error if [`NIGHTLY_FILE`] cannot be read, `templates/` cannot be scanned for Rust
-/// files, or `git ls-files` cannot be run.
+/// Gathers repo state and builds the ordered formatter plan for `mode`.
 fn format_steps(mode: FmtMode) -> Result<Vec<task::Step>> {
-    let toolchain = host::read_trimmed(NIGHTLY_FILE)?;
+    let toolchain = read_trimmed(NIGHTLY_FILE)?;
     let templates = rust_sources::rust_files(Path::new(TEMPLATES_DIR))?;
     let mut steps = rust::format_steps(
         rust::RustfmtConfig {
@@ -118,7 +87,7 @@ fn format_steps(mode: FmtMode) -> Result<Vec<task::Step>> {
         },
         mode,
     );
-    let md_files = host::git_markdown_files()?;
+    let md_files = markdown_files()?;
     if let Some(step) = markdown::format_step(
         markdown::MarkdownConfig {
             plugins: MDFORMAT_WITHS,
@@ -129,4 +98,34 @@ fn format_steps(mode: FmtMode) -> Result<Vec<task::Step>> {
         steps.push(step);
     }
     Ok(steps)
+}
+
+/// Reads a repo-root-relative marker file, trimmed.
+fn read_trimmed(path: &str) -> Result<String> {
+    let raw = std::fs::read_to_string(path)
+        .with_context(|| format!("reading {path} (run from the repo root)"))?;
+    Ok(raw.trim().to_string())
+}
+
+/// Tracked + untracked-but-not-ignored Markdown files (NUL-split `git ls-files`), so
+/// gitignored files are never formatted.
+fn markdown_files() -> Result<Vec<String>> {
+    let out = proc::capture(
+        "git ls-files",
+        "git",
+        &[
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            "*.md",
+        ],
+    )?;
+    Ok(out
+        .split('\0')
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect())
 }

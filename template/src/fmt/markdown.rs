@@ -1,7 +1,7 @@
-//! Markdown formatter command-plan adapter.
+//! Markdown (mdformat) command plan.
 
 use super::FmtMode;
-use crate::shared::task::{Step, owned};
+use crate::task::Step;
 
 /// mdformat adapter configuration.
 #[derive(Clone, Copy)]
@@ -12,25 +12,18 @@ pub(super) struct MarkdownConfig<'config> {
 
 /// The mdformat step for `mode`, or `None` when there are no Markdown files to format.
 ///
-/// `uvx` provisions the pinned plugin set on demand; files come from `git ls-files` so gitignored
-/// paths are never formatted.
+/// `uvx` provisions the pinned plugin set on demand.
 pub(super) fn format_step(config: MarkdownConfig<'_>, mode: FmtMode) -> Option<Step> {
     if config.files.is_empty() {
         return None;
     }
-    let mut args = owned(&["--python", "3.13"]);
-    for plugin in config.plugins {
-        args.push("--with".into());
-        args.push((*plugin).into());
-    }
-    args.push("mdformat".into());
-    if mode == FmtMode::Check {
-        args.push("--check".into());
-    }
-    for file in config.files {
-        args.push(file.clone());
-    }
-    Some(Step::new("mdformat", "uvx", args))
+    Some(
+        Step::new("mdformat", "uvx", ["--python", "3.13"])
+            .args(config.plugins.iter().flat_map(|p| ["--with", *p]))
+            .args(["mdformat"])
+            .args(mode.check_flag())
+            .args(config.files.iter().cloned()),
+    )
 }
 
 #[cfg(test)]
@@ -57,10 +50,10 @@ mod tests {
         .unwrap();
         assert_eq!(write.program(), "uvx");
         for plugin in PLUGINS {
-            assert!(write.args().iter().any(|a| a == plugin));
+            assert!(write.argv().iter().any(|a| a == plugin));
         }
-        assert!(!write.args().iter().any(|a| a == "--check"));
-        assert!(write.args().iter().any(|a| a == "docs/b.md"));
+        assert!(!write.argv().iter().any(|a| a == "--check"));
+        assert!(write.argv().iter().any(|a| a == "docs/b.md"));
         assert!(
             format_step(
                 MarkdownConfig {
@@ -70,7 +63,7 @@ mod tests {
                 FmtMode::Check
             )
             .unwrap()
-            .args()
+            .argv()
             .iter()
             .any(|a| a == "--check")
         );

@@ -1,15 +1,11 @@
-//! Reusable labeled task steps and runner orchestration.
-//!
-//! Modules describe work as [`Step`] values and provide a [`StepRunner`] implementation for the
-//! host. The orchestration here decides ordering, aggregation, and failure messages without knowing
-//! whether a step came from formatting, testing, publishing, or another automation verb.
+//! Command plans: verbs describe work as labeled [`Step`]s; a [`StepRunner`] executes them.
+//! Orchestration here owns ordering and failure aggregation without spawning anything itself.
 
 use anyhow::{Result, bail};
 
-/// A single tool invocation: a labeled program plus argv, ready for a runner adapter.
+/// One tool invocation: a labeled program plus argv.
 ///
-/// The `label` is what surfaces in error and drift messages, so it names the unit of work
-/// (`rustfmt:workspace`, `mdformat`, `clippy`) rather than the raw command.
+/// The label names the unit of work (`rustfmt`, `mdformat`, `clippy`) in error and drift messages.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Step {
     label: String,
@@ -18,17 +14,22 @@ pub(crate) struct Step {
 }
 
 impl Step {
-    /// Creates a step from a label, a program, and its already-owned arguments.
     pub(crate) fn new(
         label: impl Into<String>,
         program: impl Into<String>,
-        args: Vec<String>,
+        args: impl IntoIterator<Item: Into<String>>,
     ) -> Self {
         Self {
             label: label.into(),
             program: program.into(),
-            args,
+            args: args.into_iter().map(Into::into).collect(),
         }
+    }
+
+    /// Appends arguments; accepts arrays, iterators, and `Option`s (for conditional flags).
+    pub(crate) fn args(mut self, extra: impl IntoIterator<Item: Into<String>>) -> Self {
+        self.args.extend(extra.into_iter().map(Into::into));
+        self
     }
 
     pub(crate) fn label(&self) -> &str {
@@ -39,30 +40,21 @@ impl Step {
         &self.program
     }
 
-    #[cfg(test)]
-    pub(crate) fn args(&self) -> &[String] {
+    pub(crate) fn argv(&self) -> &[String] {
         &self.args
-    }
-
-    pub(crate) fn argv_refs(&self) -> Vec<&str> {
-        self.args.iter().map(String::as_str).collect()
     }
 }
 
-/// Port used by task orchestration to execute command-plan steps.
+/// Port used by orchestration to execute steps.
 pub(crate) trait StepRunner {
     /// Runs a step, treating a non-zero exit as an error.
     fn run(&self, step: &Step) -> Result<()>;
 
-    /// Runs a step and reports whether it succeeded. Non-zero exits are data for check gates.
+    /// Runs a step and reports whether it succeeded — non-zero exits are data for check gates.
     fn succeeds(&self, step: &Step) -> Result<bool>;
 }
 
-/// Runs steps in order, stopping at the first hard failure.
-///
-/// # Errors
-///
-/// Returns the runner error for the first failed step.
+/// Runs steps in order, stopping at the first failure.
 pub(crate) fn run_all(runner: &impl StepRunner, steps: &[Step]) -> Result<()> {
     for step in steps {
         runner.run(step)?;
@@ -70,12 +62,7 @@ pub(crate) fn run_all(runner: &impl StepRunner, steps: &[Step]) -> Result<()> {
     Ok(())
 }
 
-/// Runs all check steps and reports every step that failed.
-///
-/// # Errors
-///
-/// Returns an aggregate error when at least one step exits non-zero, or the runner error when a
-/// step cannot be spawned.
+/// Runs every check step even after failures, then reports all offenders at once.
 pub(crate) fn check_all(runner: &impl StepRunner, steps: &[Step], remediation: &str) -> Result<()> {
     let failed = failed_labels(runner, steps)?;
     if !failed.is_empty() {
@@ -92,11 +79,6 @@ fn failed_labels(runner: &impl StepRunner, steps: &[Step]) -> Result<Vec<String>
         }
     }
     Ok(failed)
-}
-
-/// Owns a slice of string literals as a `Vec<String>` argv.
-pub(crate) fn owned(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|p| (*p).to_string()).collect()
 }
 
 #[cfg(test)]
@@ -137,7 +119,17 @@ mod tests {
     }
 
     fn step(label: &str) -> Step {
-        Step::new(label, "tool", Vec::new())
+        Step::new(label, "tool", Vec::<String>::new())
+    }
+
+    #[test]
+    fn step_builder_appends_arrays_options_and_iterators() {
+        let step = Step::new("fmt", "cargo", ["fmt", "--all"])
+            .args(Some("--check"))
+            .args(None::<&str>)
+            .args(["a.md".to_string()]);
+        assert_eq!(step.program(), "cargo");
+        assert_eq!(step.argv(), ["fmt", "--all", "--check", "a.md"]);
     }
 
     #[test]

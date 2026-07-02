@@ -1,35 +1,57 @@
-//! Shared process + output-contract helpers. Every verb spawns children and emits its
-//! `RESULT scope=… status=…` line through this module — never spawn ad hoc per verb.
-//!
-//! If this repo grows a captured-output `gate` binary (runs a command, tees combined output
-//! to `.artifacts/logs/<scope>.log`, tails failures, emits RESULT), add a `gate(scope, …)`
-//! helper here that shells `cargo run -p gate` and delegate captured runs to it rather than
-//! reimplementing capture. The template ships only the always-needed `run`/`result` stubs.
-//!
-//! `run_in` and `result_fail_step` are starter helpers the example verbs don't yet call;
-//! the module-level `allow(dead_code)` keeps a freshly scaffolded crate warning-clean. Drop
-//! the attribute once your real verbs use them (they will).
-#![allow(dead_code)]
+//! Child-process execution and the `RESULT scope=… status=…` output contract.
+//! Every verb spawns children and reports through here — never ad hoc.
 
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-/// Run `program args…` and capture stdout as UTF-8; error on non-zero exit.
-///
-/// # Errors
-///
-/// Returns an error if the child cannot be spawned, exits non-zero, or its stdout is not UTF-8.
-pub fn capture(label: &str, program: &str, args: &[&str]) -> Result<String> {
-    let out = Command::new(program).args(args).output()?;
-    if !out.status.success() {
-        bail!("{label} failed (exit {})", out.status.code().unwrap_or(-1));
-    }
-    String::from_utf8(out.stdout).context("non-UTF-8 output")
+use crate::task::{Step, StepRunner};
+
+/// Terminal status of a verb, printed as the `RESULT` line's `status=` field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// A check or suite succeeded.
+    Pass,
+    /// A write action completed.
+    Done,
 }
 
-/// Run `program args…`, returning an error tagged with `label` if it exits non-zero.
-pub fn run(label: &str, program: &str, args: &[&str]) -> Result<()> {
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Pass => "PASS",
+            Self::Done => "DONE",
+        }
+    }
+}
+
+/// [`StepRunner`] backed by real child processes.
+pub(crate) struct ProcessRunner;
+
+impl StepRunner for ProcessRunner {
+    fn run(&self, step: &Step) -> Result<()> {
+        let status = Command::new(step.program()).args(step.argv()).status()?;
+        if !status.success() {
+            bail!(
+                "{} failed (exit {})",
+                step.label(),
+                status.code().unwrap_or(-1)
+            );
+        }
+        Ok(())
+    }
+
+    fn succeeds(&self, step: &Step) -> Result<bool> {
+        let status = Command::new(step.program())
+            .args(step.argv())
+            .status()
+            .with_context(|| format!("spawning {}", step.label()))?;
+        Ok(status.success())
+    }
+}
+
+/// Runs `program args…`, tagging a non-zero exit with `label`.
+pub(crate) fn run(label: &str, program: &str, args: &[&str]) -> Result<()> {
     let status = Command::new(program).args(args).status()?;
     if !status.success() {
         bail!("{label} failed (exit {})", status.code().unwrap_or(-1));
@@ -37,36 +59,18 @@ pub fn run(label: &str, program: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// Runs `program args…` and reports whether it exited successfully.
-///
-/// Unlike [`run`], a non-zero exit is *not* an error — it is reported as `Ok(false)`. Use this
-/// where a non-zero exit is a meaningful answer rather than a failure (e.g. a `--check` that
-/// signals drift), so the caller can aggregate several checks instead of bailing on the first.
-///
-/// # Errors
-///
-/// Returns an error only when the child cannot be spawned.
-pub fn succeeds(program: &str, args: &[&str]) -> Result<bool> {
-    Ok(Command::new(program).args(args).status()?.success())
-}
-
-/// Run `program args…` in `dir`, returning an error tagged with `label` on non-zero exit.
-pub fn run_in(label: &str, dir: &str, program: &str, args: &[&str]) -> Result<()> {
-    let status = Command::new(program).current_dir(dir).args(args).status()?;
-    if !status.success() {
-        bail!("{label} failed (exit {})", status.code().unwrap_or(-1));
+/// Runs `program args…` and captures stdout as UTF-8; errors on non-zero exit.
+pub(crate) fn capture(label: &str, program: &str, args: &[&str]) -> Result<String> {
+    let out = Command::new(program).args(args).output()?;
+    if !out.status.success() {
+        bail!("{label} failed (exit {})", out.status.code().unwrap_or(-1));
     }
-    Ok(())
+    String::from_utf8(out.stdout).context("non-UTF-8 output")
 }
 
-/// Emit the parsed contract line on stdout (keep this byte-stable — consumers grep it).
-pub fn result(scope: &str, status: &str) {
-    println!("RESULT scope={scope} status={status}");
-}
-
-/// Emit a FAIL contract line naming the failed step.
-pub fn result_fail_step(scope: &str, step: &str) {
-    println!("RESULT scope={scope} status=FAIL step={step}");
+/// Emits the contract line on stdout (keep it byte-stable — consumers grep it).
+pub(crate) fn result(scope: &str, status: Status) {
+    println!("RESULT scope={scope} status={}", status.as_str());
 }
 
 #[cfg(test)]
@@ -82,5 +86,14 @@ mod tests {
     fn run_err_on_false() {
         let err = run("boom", "false", &[]).unwrap_err();
         assert!(err.to_string().contains("boom failed"));
+    }
+
+    #[test]
+    fn runner_reports_exit_as_data_for_checks() {
+        let ok = Step::new("ok", "true", Vec::<String>::new());
+        let bad = Step::new("bad", "false", Vec::<String>::new());
+        assert!(ProcessRunner.succeeds(&ok).unwrap());
+        assert!(!ProcessRunner.succeeds(&bad).unwrap());
+        assert!(ProcessRunner.run(&bad).is_err());
     }
 }
