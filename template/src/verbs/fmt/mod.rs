@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use clap::Args;
 
 use crate::{
     proc::{self, ProcessRunner, Status},
@@ -17,9 +18,17 @@ mod markdown;
 mod rust;
 mod rust_sources;
 
+/// Extra args for the `fix` verb, forwarded verbatim to `cargo clippy --fix`.
+#[derive(Args)]
+pub(crate) struct FixArgs {
+    /// e.g. `-- -W clippy::pedantic`
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub(crate) args: Vec<String>,
+}
+
 /// Whether a formatter run rewrites files or only reports drift.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum FmtMode {
+enum FmtMode {
     Write,
     Check,
 }

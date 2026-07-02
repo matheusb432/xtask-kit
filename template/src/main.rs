@@ -1,90 +1,34 @@
 //! `{{project-name}}` — this repo's embedded dev/release automation harness.
 //!
-//! Invoked as `cargo run -p {{project-name}} -- <verb>` from the justfile; never installed (it is a
-//! workspace member built on demand). Recipe bodies stay one-line forwarders into these verbs;
-//! all automation *logic* lives here in Rust, not in shell. Add verbs to [`cli::Command`] — the
-//! `test`/`up`/`ship` stubs are the canonical examples to fill in.
+//! A workspace member built on demand, invoked from the justfile as
+//! `cargo run -p {{project-name}} -- <verb>`; never installed. Recipe bodies stay one-line
+//! forwarders; automation logic lives in [`verbs`].
 
 use anyhow::Result;
 use clap::Parser;
 
-use crate::proc::Status;
-
 mod cli;
-mod fmt;
 mod proc;
 mod task;
+mod verbs;
 
 fn main() {
-    if let Err(e) = run(cli::Cli::parse()) {
+    if let Err(e) = run(cli::Cli::parse().command) {
         eprintln!("Error: {e:#}");
         std::process::exit(1);
     }
 }
 
-/// Dispatch one parsed verb to its handler.
-fn run(cli: cli::Cli) -> Result<()> {
-    match cli.command {
-        cli::Command::Fmt => fmt::fmt(),
-        cli::Command::FmtCheck => fmt::fmt_check(),
-        cli::Command::Fix { args } => fmt::fix(&args),
-        cli::Command::Bootstrap => bootstrap(),
-        cli::Command::Test { verbose, e2e, all } => test(verbose, e2e, all),
-        cli::Command::Up { release } => up(release),
-        cli::Command::Ship { force } => ship(force),
+/// Dispatch one parsed verb to its handler, converting flags to domain values at this edge.
+fn run(command: cli::Command) -> Result<()> {
+    use cli::Command;
+    match command {
+        Command::Fmt => verbs::fmt::fmt(),
+        Command::FmtCheck => verbs::fmt::fmt_check(),
+        Command::Fix(fix) => verbs::fmt::fix(&fix.args),
+        Command::Bootstrap => verbs::bootstrap::run(),
+        Command::Test(test) => verbs::test::run(test.scope(), test.verbose),
+        Command::Up(up) => verbs::up::run(up.profile()),
+        Command::Ship(ship) => verbs::ship::run(ship.force),
     }
-}
-
-/// One-time dev-host setup that runs *after* the toolchain exists (deps, installs, links).
-/// The toolchain install itself stays in `bootstrap.sh` (chicken-and-egg — see that file).
-fn bootstrap() -> Result<()> {
-    // TODO: replace with the real bring-up steps (e.g. `npm install`, fixtures, links).
-    proc::run("noop", "true", &[])?;
-    proc::result("bootstrap", Status::Pass);
-    Ok(())
-}
-
-/// Run the test suite. Terse by default; `--verbose` opts into full output. `--e2e`/`--all`
-/// select scope (clap enforces their exclusivity). Stub — replace the noop with the real runner,
-/// e.g. `proc::run("test", "cargo", &["test", "--quiet"])`.
-fn test(verbose: bool, e2e: bool, all: bool) -> Result<()> {
-    let scope = if e2e {
-        "e2e"
-    } else if all {
-        "all"
-    } else {
-        "unit"
-    };
-    if verbose {
-        eprintln!("running {scope} tests (verbose)…");
-    }
-    // TODO: replace with the real runner for the selected scope.
-    proc::run("test", "true", &[])?;
-    proc::result("test", Status::Pass);
-    Ok(())
-}
-
-/// Run the app/service locally in debug/dev, or the optimized build under `--release`. Stub —
-/// replace the noop with the real launch, e.g. `proc::run("up", "cargo", &["run", "--release"])`.
-fn up(release: bool) -> Result<()> {
-    let profile = if release { "release" } else { "debug" };
-    eprintln!("starting app ({profile})…");
-    // TODO: replace with the real launch command.
-    proc::run("up", "true", &[])?;
-    proc::result("up", Status::Pass);
-    Ok(())
-}
-
-/// Build the release artifact. Runs the `test --all` preflight first unless `--force` (which skips
-/// only the preflight, never the build/verify). Stub — replace the noop with the real staged build.
-fn ship(force: bool) -> Result<()> {
-    if force {
-        eprintln!("ship: --force — skipping the test preflight");
-    } else {
-        test(false, false, true)?; // preflight = the full suite
-    }
-    // TODO: replace with the real release build + artifact verification.
-    proc::run("ship", "true", &[])?;
-    proc::result("ship", Status::Pass);
-    Ok(())
 }
