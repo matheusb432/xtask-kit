@@ -1,68 +1,22 @@
 //! rustfmt and clippy command plans.
 
-use std::path::PathBuf;
-
 use super::FmtMode;
 use crate::task::Step;
 
-/// Rust formatting adapter configuration.
-#[derive(Clone, Copy)]
-pub(super) struct RustfmtConfig<'config> {
-    pub(super) toolchain: &'config str,
-    pub(super) template_files: &'config [PathBuf],
-    pub(super) config_path: &'config str,
-}
-
-/// rustfmt steps: the cargo workspace via `--all`, plus excluded template files file-by-file.
-///
-/// [`FmtMode::Write`] runs each twice so `wrap_comments` converges; [`FmtMode::Check`] is a
-/// single `--check` pass. No template step when no template Rust files are present.
-pub(super) fn format_steps(config: RustfmtConfig<'_>, mode: FmtMode) -> Vec<Step> {
-    let plus = format!("+{}", config.toolchain);
-    let passes = match mode {
-        FmtMode::Write => 2,
-        FmtMode::Check => 1,
+/// rustfmt over the workspace: stable `cargo fmt` by default, the pinned nightly when given.
+/// Nightly writes run twice so `wrap_comments` converges; checks are a single pass.
+pub(super) fn format_steps(toolchain: Option<&str>, mode: FmtMode) -> Vec<Step> {
+    let passes = match (toolchain, mode) {
+        (Some(_), FmtMode::Write) => 2,
+        _ => 1,
     };
-    let mut steps = Vec::new();
-
-    for _ in 0..passes {
-        steps.push(
-            Step::new(
-                "rustfmt:workspace",
-                "cargo",
-                [plus.as_str(), "fmt", "--all"],
-            )
-            .args(mode.check_flag()),
-        );
-    }
-
-    if !config.template_files.is_empty() {
-        for _ in 0..passes {
-            steps.push(
-                Step::new(
-                    "rustfmt:templates",
-                    "rustup",
-                    [
-                        "run",
-                        config.toolchain,
-                        "rustfmt",
-                        "--edition",
-                        "2024",
-                        "--config-path",
-                        config.config_path,
-                    ],
-                )
+    (0..passes)
+        .map(|_| {
+            Step::new("rustfmt", "cargo", toolchain.map(|t| format!("+{t}")))
+                .args(["fmt", "--all"])
                 .args(mode.check_flag())
-                .args(
-                    config
-                        .template_files
-                        .iter()
-                        .map(|p| p.to_string_lossy().into_owned()),
-                ),
-            );
-        }
-    }
-    steps
+        })
+        .collect()
 }
 
 /// The clippy *check* step — lints the whole workspace at its configured level.
@@ -98,54 +52,33 @@ mod tests {
         step.argv().iter().map(String::as_str).collect()
     }
 
-    fn config(template_files: &[PathBuf]) -> RustfmtConfig<'_> {
-        RustfmtConfig {
-            toolchain: "nightly-x",
-            template_files,
-            config_path: "rustfmt.toml",
-        }
+    #[test]
+    fn stable_fmt_is_a_single_plain_pass() {
+        let write = format_steps(None, FmtMode::Write);
+        assert_eq!(write.len(), 1);
+        assert_eq!(args_of(&write[0]), ["fmt", "--all"]);
+
+        let check = format_steps(None, FmtMode::Check);
+        assert_eq!(check.len(), 1);
+        assert_eq!(args_of(&check[0]), ["fmt", "--all", "--check"]);
     }
 
     #[test]
-    fn rustfmt_check_is_single_all_check_pass() {
-        let steps = format_steps(config(&[]), FmtMode::Check);
-        let ws: Vec<_> = steps
-            .iter()
-            .filter(|s| s.label() == "rustfmt:workspace")
-            .collect();
-        assert_eq!(ws.len(), 1);
-        let a = args_of(ws[0]);
-        assert_eq!(ws[0].program(), "cargo");
-        assert!(a.contains(&"+nightly-x") && a.contains(&"--all") && a.contains(&"--check"));
+    fn pinned_nightly_prefixes_the_toolchain() {
+        let steps = format_steps(Some("nightly-x"), FmtMode::Check);
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].program(), "cargo");
+        assert_eq!(
+            args_of(&steps[0]),
+            ["+nightly-x", "fmt", "--all", "--check"]
+        );
     }
 
     #[test]
-    fn rustfmt_write_double_passes_without_check() {
-        let steps = format_steps(config(&[]), FmtMode::Write);
-        let ws: Vec<_> = steps
-            .iter()
-            .filter(|s| s.label() == "rustfmt:workspace")
-            .collect();
-        assert_eq!(ws.len(), 2);
-        assert!(ws.iter().all(|s| !args_of(s).contains(&"--check")));
-    }
-
-    #[test]
-    fn rustfmt_formats_template_files_when_present() {
-        let templates = vec![
-            PathBuf::from("templates/a.rs"),
-            PathBuf::from("templates/b.rs"),
-        ];
-        let steps = format_steps(config(&templates), FmtMode::Check);
-        let template_step = steps
-            .iter()
-            .find(|s| s.label() == "rustfmt:templates")
-            .unwrap();
-
-        let args = args_of(template_step);
-        assert_eq!(template_step.program(), "rustup");
-        assert!(args.contains(&"--check"));
-        assert!(args.ends_with(&["templates/a.rs", "templates/b.rs"]));
+    fn nightly_write_double_passes_without_check() {
+        let steps = format_steps(Some("nightly-x"), FmtMode::Write);
+        assert_eq!(steps.len(), 2);
+        assert!(steps.iter().all(|s| !args_of(s).contains(&"--check")));
     }
 
     #[test]

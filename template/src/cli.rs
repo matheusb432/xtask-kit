@@ -17,7 +17,7 @@ pub(crate) struct Cli {
 /// Express mutually-exclusive flags with clap's `conflicts_with`, never a runtime guard.
 #[derive(Subcommand)]
 pub(crate) enum Command {
-    /// Format all Rust and Markdown in place.
+    /// Format the repo in place (stable rustfmt; nightly rustfmt and mdformat are marker-gated).
     Fmt,
     /// Verify formatting and lint without writing; exits non-zero on drift.
     FmtCheck,

@@ -1,8 +1,9 @@
 //! The `fmt`, `fmt-check`, and `fix` verbs — formatting + lint automation.
 //!
-//! Stack-specific adapters build command plans (`rustfmt`, `clippy`, `mdformat`); the shared
-//! task runner executes them. Adapting to another stack means swapping the plan adapters,
-//! not rewriting the check/fix orchestration.
+//! Formatters are gated on repo-root marker files so a fresh repo works with zero extra setup:
+//! stable `cargo fmt` always runs; a `.rustfmt-nightly` pin (one line, e.g. `nightly-2025-11-01`)
+//! switches rustfmt to that toolchain; a `.mdformat.toml` opts Markdown into mdformat (via `uvx`).
+//! Adapters build command plans; the shared task runner executes them.
 
 use std::path::Path;
 
@@ -16,7 +17,6 @@ use crate::{
 
 mod markdown;
 mod rust;
-mod rust_sources;
 
 /// Extra args for the `fix` verb, forwarded verbatim to `cargo clippy --fix`.
 #[derive(Args)]
@@ -40,25 +40,13 @@ impl FmtMode {
     }
 }
 
-/// Marker file pinning the nightly toolchain rustfmt runs under.
+/// Optional pin switching rustfmt to a nightly toolchain (enables nightly-only rustfmt.toml keys).
 const NIGHTLY_FILE: &str = ".rustfmt-nightly";
 
-/// Optional directory of scaffold/template Rust files outside the cargo workspace,
-/// formatted file-by-file when present.
-const TEMPLATES_DIR: &str = "templates";
+/// Optional marker opting the repo into Markdown formatting.
+const MDFORMAT_FILE: &str = ".mdformat.toml";
 
-/// Shared rustfmt config (nightly-only keys), passed explicitly when formatting `templates/`.
-const RUSTFMT_CONFIG: &str = "rustfmt.toml";
-
-/// The mdformat plugin set, kept in lockstep with `.mdformat.toml`.
-const MDFORMAT_WITHS: &[&str] = &[
-    "mdformat-gfm",
-    "mdformat-gfm-alerts",
-    "mdformat-wikilink",
-    "mdformat-frontmatter",
-];
-
-/// Applies every formatter in place.
+/// Applies every active formatter in place.
 pub(crate) fn fmt() -> Result<()> {
     task::run_all(&ProcessRunner, &format_steps(FmtMode::Write)?)?;
     proc::result("fmt", Status::Done);
@@ -84,36 +72,23 @@ pub(crate) fn fix(extra: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Gathers repo state and builds the ordered formatter plan for `mode`.
+/// Gathers the repo's formatter markers and builds the step plan for `mode`.
 fn format_steps(mode: FmtMode) -> Result<Vec<task::Step>> {
-    let toolchain = read_trimmed(NIGHTLY_FILE)?;
-    let templates = rust_sources::rust_files(Path::new(TEMPLATES_DIR))?;
-    let mut steps = rust::format_steps(
-        rust::RustfmtConfig {
-            toolchain: &toolchain,
-            template_files: &templates,
-            config_path: RUSTFMT_CONFIG,
-        },
-        mode,
-    );
-    let md_files = markdown_files()?;
-    if let Some(step) = markdown::format_step(
-        markdown::MarkdownConfig {
-            plugins: MDFORMAT_WITHS,
-            files: &md_files,
-        },
-        mode,
-    ) {
-        steps.push(step);
+    let mut steps = rust::format_steps(nightly_pin()?.as_deref(), mode);
+    if Path::new(MDFORMAT_FILE).is_file() {
+        steps.extend(markdown::format_step(&markdown_files()?, mode));
     }
     Ok(steps)
 }
 
-/// Reads a repo-root-relative marker file, trimmed.
-fn read_trimmed(path: &str) -> Result<String> {
-    let raw = std::fs::read_to_string(path)
-        .with_context(|| format!("reading {path} (run from the repo root)"))?;
-    Ok(raw.trim().to_string())
+/// The pinned toolchain from [`NIGHTLY_FILE`], or `None` when the repo doesn't pin one.
+fn nightly_pin() -> Result<Option<String>> {
+    if !Path::new(NIGHTLY_FILE).is_file() {
+        return Ok(None);
+    }
+    let raw = std::fs::read_to_string(NIGHTLY_FILE)
+        .with_context(|| format!("reading {NIGHTLY_FILE} (run from the repo root)"))?;
+    Ok(Some(raw.trim().to_string()))
 }
 
 /// Tracked + untracked-but-not-ignored Markdown files (NUL-split `git ls-files`), so

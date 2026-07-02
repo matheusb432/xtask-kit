@@ -12,6 +12,10 @@ fn fresh_host_journey_boots_tests_and_serves() -> Result<()> {
     run::just(root, &["bootstrap"])?
         .expect_success()?
         .expect_result("bootstrap", "PASS")?;
+    // A fresh host has no formatter markers: fmt-check must pass with zero extra setup.
+    run::just(root, &["fmt-check"])?
+        .expect_success()?
+        .expect_result("fmt-check", "PASS")?;
     run::just(root, &["test"])?
         .expect_success()?
         .expect_result("test", "PASS")?;
