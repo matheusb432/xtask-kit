@@ -16,12 +16,12 @@ pub(crate) enum Status {
     Done,
 }
 
-impl Status {
-    fn as_str(self) -> &'static str {
-        match self {
+impl std::fmt::Display for Status {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
             Self::Pass => "PASS",
             Self::Done => "DONE",
-        }
+        })
     }
 }
 
@@ -79,7 +79,7 @@ pub(crate) fn capture(label: &str, program: &str, args: &[&str]) -> Result<Strin
 
 /// Emits the contract line on stdout (keep it byte-stable — consumers grep it).
 pub(crate) fn result(scope: &str, status: Status) {
-    println!("RESULT scope={scope} status={}", status.as_str());
+    println!("RESULT scope={scope} status={status}");
 }
 
 #[cfg(test)]

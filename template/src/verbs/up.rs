@@ -30,19 +30,19 @@ pub(crate) enum Profile {
     Release,
 }
 
-impl Profile {
-    fn as_str(self) -> &'static str {
-        match self {
+impl std::fmt::Display for Profile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
             Self::Debug => "debug",
             Self::Release => "release",
-        }
+        })
     }
 }
 
 /// Launches the app under `profile`. Stub — replace the noop with the real launch,
 /// e.g. `proc::run("up", "cargo", &["run", "--release"])`.
 pub(crate) fn run(profile: Profile) -> Result<()> {
-    eprintln!("starting app ({})…", profile.as_str());
+    eprintln!("starting app ({profile})…");
     // TODO: replace with the real launch command.
     proc::run("up", "true", &[])?;
     proc::result("up", Status::Pass);
