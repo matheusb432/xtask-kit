@@ -3,14 +3,14 @@
 #
 # 1. Add the crate to the host workspace's root `Cargo.toml`:
 #        [workspace]
-#        members = [ ..., "tools/{{project-name}}" ]
+#        members = [ ..., "{{project-name}}" ]
 #    (adjust the path to wherever the crate was generated)
 #
 # 2. Add one-line forwarder recipes — recipe bodies stay thin; logic lives in the verbs.
 
 # One-time dev-host setup: installs the toolchain (bootstrap.sh) then runs the Rust bootstrap verb.
 bootstrap *args:
-    sh tools/{{project-name}}/bootstrap.sh {% raw %}{{ args }}{% endraw %}
+    sh {{project-name}}/bootstrap.sh {% raw %}{{ args }}{% endraw %}
 
 # Apply the repo's standard formatters in place.
 fmt *args:
