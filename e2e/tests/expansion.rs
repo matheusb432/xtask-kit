@@ -33,6 +33,15 @@ fn template_expands_clean_and_generated_tests_pass() -> Result<()> {
             "legacy __crate__ token leaked into {}",
             entry.path().display()
         );
+        // Scrub guard: the shipped template must stay free of upstream/private markers so the
+        // public generator never emits them (enforce-don't-exhort — keeps template/ clean forever).
+        for marker in ["shared tooling", "ADR-", "doctor"] {
+            assert!(
+                !content.contains(marker),
+                "scrub marker `{marker}` leaked into {}",
+                entry.path().display()
+            );
+        }
     }
 
     let snippet = fs::read_to_string(crate_dir.join("justfile.snippet"))?;
