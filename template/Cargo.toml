@@ -2,9 +2,6 @@
 name = "{{project-name}}"
 version = "0.1.0"
 edition = "2024"
-# Embedded dev-automation crate: never published, never installed. It is a
-# workspace member built on demand via `cargo run -p {{project-name}} -- <verb>`. Add it to the
-# host workspace's root `Cargo.toml` `members` list (e.g. `{{project-name}}`).
 publish = false
 
 [[bin]]
