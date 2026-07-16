@@ -7,7 +7,11 @@ use crate::verbs::{fmt::FixArgs, ship::ShipArgs, test::TestArgs, up::UpArgs};
 
 /// {{project-name}} — this repo's embedded dev/release automation (xtask).
 #[derive(Parser)]
-#[command(version, about = "this repo's embedded dev/release automation (xtask)")]
+#[command(
+    version,
+    about = "this repo's embedded dev/release automation (xtask)",
+    styles = clap_cargo::style::CLAP_STYLING
+)]
 pub(crate) struct Cli {
     #[command(subcommand)]
     pub(crate) command: Command,

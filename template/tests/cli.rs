@@ -23,6 +23,19 @@ fn help_lists_the_verb_surface() {
 }
 
 #[test]
+fn forced_color_help_uses_cargo_palette() {
+    Command::cargo_bin("{{project-name}}")
+        .unwrap()
+        .arg("--help")
+        .env_remove("NO_COLOR")
+        .env("CLICOLOR_FORCE", "1")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("\u{1b}["))
+        .stdout(predicates::str::contains("36m"));
+}
+
+#[test]
 fn fmt_check_is_a_known_verb() {
     Command::cargo_bin("{{project-name}}")
         .unwrap()
