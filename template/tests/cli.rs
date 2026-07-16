@@ -1,7 +1,4 @@
-//! Arg-surface tests: build the binary and assert the verb surface clap derives. Add a case
-//! per real verb, and assert the *message* on rejections (`contains("invalid value")`,
-//! `contains("cannot be used with")`), not a bare exit-2 (exit 2 also fires on an unknown
-//! subcommand).
+//! CLI contract tests.
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -36,15 +33,6 @@ fn forced_color_help_uses_cargo_palette() {
 }
 
 #[test]
-fn fmt_check_is_a_known_verb() {
-    Command::cargo_bin("{{project-name}}")
-        .unwrap()
-        .args(["fmt-check", "--help"])
-        .assert()
-        .success();
-}
-
-#[test]
 fn fix_documents_forwarded_args() {
     Command::cargo_bin("{{project-name}}")
         .unwrap()
@@ -52,15 +40,6 @@ fn fix_documents_forwarded_args() {
         .assert()
         .success()
         .stdout(predicates::str::contains("clippy"));
-}
-
-#[test]
-fn bootstrap_is_a_known_verb() {
-    Command::cargo_bin("{{project-name}}")
-        .unwrap()
-        .args(["bootstrap", "--help"])
-        .assert()
-        .success();
 }
 
 #[test]

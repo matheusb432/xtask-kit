@@ -1,5 +1,4 @@
-//! Test-support library for xtask-kit's e2e suite: template generation, host-repo scaffolding,
-//! a PATH-allowlist sandbox, and captured process runs. The journeys live in `tests/`.
+//! End-to-end test support.
 
 pub mod generate;
 pub mod host_repo;

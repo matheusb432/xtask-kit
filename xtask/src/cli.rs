@@ -1,15 +1,16 @@
-//! Command-line surface. clap derives `--help` from the doc comments here and on each verb's
-//! `Args` struct — keep them the single source of truth for the verb documentation.
+//! CLI definition.
 
 use clap::{Parser, Subcommand};
 
-use crate::verbs::{fmt::FixArgs, ship::ShipArgs, test::TestArgs, up::UpArgs};
+use crate::{
+    verb::Verb,
+    verbs::{format::FixArguments, ship::ShipArguments, test::TestArguments, up::UpArguments},
+};
 
-/// xtask — this repo's embedded dev/release automation (xtask).
 #[derive(Parser)]
 #[command(
     version,
-    about = "this repo's embedded dev/release automation (xtask)",
+    about = "Repository automation",
     styles = clap_cargo::style::CLAP_STYLING
 )]
 pub(crate) struct Cli {
@@ -17,23 +18,27 @@ pub(crate) struct Cli {
     pub(crate) command: Command,
 }
 
-/// One arm per automation verb, each dispatched to its [`crate::verbs`] module.
-/// Let clap validate the surface — `ValueEnum` for closed choices, `conflicts_with` for
-/// exclusive flags — never a runtime guard.
 #[derive(Subcommand)]
 pub(crate) enum Command {
-    /// Format the repo in place (stable rustfmt; nightly rustfmt and mdformat are marker-gated).
-    Fmt,
-    /// Verify formatting and lint without writing; exits non-zero on drift.
-    FmtCheck,
-    /// Apply Clippy's machine-applicable lint fixes, then reformat.
-    Fix(FixArgs),
-    /// One-time dev-host setup after the toolchain exists (`bootstrap.sh` installs the toolchain).
+    /// Format the repository.
+    #[command(name = Verb::FORMAT.as_str())]
+    Format,
+    /// Check formatting and lints.
+    #[command(name = Verb::FORMAT_CHECK.as_str())]
+    FormatCheck,
+    /// Apply Clippy fixes, then format.
+    #[command(name = Verb::FIX.as_str())]
+    Fix(FixArguments),
+    /// Set up the development environment after Rust is installed.
+    #[command(name = Verb::BOOTSTRAP.as_str())]
     Bootstrap,
-    /// Run the repository test suite.
-    Test(TestArgs),
-    /// Run the app/service locally. (Stub.)
-    Up(UpArgs),
-    /// Build the release artifact, preflighting the full test suite unless forced. (Stub.)
-    Ship(ShipArgs),
+    /// Run tests.
+    #[command(name = Verb::TEST.as_str())]
+    Test(TestArguments),
+    /// Run the app locally. (Stub.)
+    #[command(name = Verb::UP.as_str())]
+    Up(UpArguments),
+    /// Run the release workflow. (Stub.)
+    #[command(name = Verb::SHIP.as_str())]
+    Ship(ShipArguments),
 }

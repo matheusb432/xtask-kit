@@ -1,19 +1,21 @@
-//! `up` — run the app/service locally.
+//! Local app runner.
 
 use anyhow::Result;
 use clap::Args;
 
-use crate::proc::{self, Status};
+use crate::{
+    process::{self, Status},
+    verb::Verb,
+};
 
-/// Flags for the `up` verb.
 #[derive(Args)]
-pub(crate) struct UpArgs {
-    /// Run the optimized release build instead of debug/dev.
+pub(crate) struct UpArguments {
+    /// Use the release profile.
     #[arg(short = 'r', long)]
     release: bool,
 }
 
-impl UpArgs {
+impl UpArguments {
     pub(crate) fn profile(&self) -> Profile {
         if self.release {
             Profile::Release
@@ -23,28 +25,25 @@ impl UpArgs {
     }
 }
 
-/// Build profile the app launches under.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub(crate) enum Profile {
     Debug,
     Release,
 }
 
 impl std::fmt::Display for Profile {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
             Self::Debug => "debug",
             Self::Release => "release",
         })
     }
 }
 
-/// Launches the app under `profile`. Stub — replace the noop with the real launch,
-/// e.g. `proc::run("up", "cargo", &["run", "--release"])`.
 pub(crate) fn run(profile: Profile) -> Result<()> {
     eprintln!("starting app ({profile})…");
-    // TODO: replace with the real launch command.
-    proc::run("up", "true", &[])?;
-    proc::result("up", Status::Pass);
+    // Replace with the app command.
+    process::run(Verb::UP.as_str(), "true", &[])?;
+    process::result(Verb::UP, Status::Pass);
     Ok(())
 }

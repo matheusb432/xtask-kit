@@ -1,16 +1,11 @@
-//! Hermetic bare-box simulations of the generated `bootstrap.sh`: no network, no Docker.
-//! A PATH-allowlist sandbox decides whether `cargo` exists; a stub `curl` plays rustup.
+//! Offline `bootstrap.sh` tests.
 #![cfg(unix)]
 
 use anyhow::Result;
 use xtask_kit_e2e::{generate, sandbox::Sandbox};
 
-/// Fake `cargo` that records an unexpected invocation and fails.
 const FAKE_CARGO: &str = "#!/bin/sh\necho called >>\"$CARGO_LOG\"\nexit 9\n";
 
-/// Fake `curl` playing the rustup installer feed: records it ran, then emits an install script
-/// (piped into `sh` by bootstrap.sh) that installs [`FAKE_CARGO`] into `$HOME/.cargo/bin` and
-/// writes the `$HOME/.cargo/env` PATH shim — the same contract as the real rustup.
 const FAKE_RUSTUP_CURL: &str = r#"#!/bin/sh
 echo called >>"$CURL_LOG"
 cat <<'OUTER'
@@ -30,26 +25,26 @@ OUTER
 struct BareBox {
     sandbox: Sandbox,
     script: std::path::PathBuf,
-    _tmp: tempfile::TempDir,
+    _temporary_directory: tempfile::TempDir,
 }
 
 fn bare_box() -> Result<BareBox> {
-    let tmp = tempfile::tempdir()?;
-    let crate_dir = generate::generate(tmp.path(), "xtask")?;
+    let temporary_directory = tempfile::tempdir()?;
+    let crate_directory = generate::generate(temporary_directory.path(), "xtask")?;
     let sandbox = Sandbox::new()?;
     sandbox.write_stub("curl", FAKE_RUSTUP_CURL)?;
     Ok(BareBox {
         sandbox,
-        script: crate_dir.join("bootstrap.sh"),
-        _tmp: tmp,
+        script: crate_directory.join("bootstrap.sh"),
+        _temporary_directory: temporary_directory,
     })
 }
 
 #[test]
 fn bare_box_installs_toolchain_without_invoking_cargo() -> Result<()> {
     let bare = bare_box()?;
-    let cargo_log = bare.sandbox.home().join("cargo.log");
-    let curl_log = bare.sandbox.home().join("curl.log");
+    let cargo_log = bare.sandbox.home_directory().join("cargo.log");
+    let curl_log = bare.sandbox.home_directory().join("curl.log");
 
     bare.sandbox
         .run_script(
@@ -66,7 +61,10 @@ fn bare_box_installs_toolchain_without_invoking_cargo() -> Result<()> {
         "the bare box must fetch the rustup installer"
     );
     assert!(
-        bare.sandbox.home().join(".cargo/bin/cargo").is_file(),
+        bare.sandbox
+            .home_directory()
+            .join(".cargo/bin/cargo")
+            .is_file(),
         "the rustup stub must install Cargo"
     );
     assert!(!cargo_log.exists(), "bootstrap.sh must not invoke Cargo");
@@ -77,8 +75,8 @@ fn bare_box_installs_toolchain_without_invoking_cargo() -> Result<()> {
 fn present_toolchain_skips_install_without_invoking_cargo() -> Result<()> {
     let bare = bare_box()?;
     bare.sandbox.write_stub("cargo", FAKE_CARGO)?;
-    let cargo_log = bare.sandbox.home().join("cargo.log");
-    let curl_log = bare.sandbox.home().join("curl.log");
+    let cargo_log = bare.sandbox.home_directory().join("cargo.log");
+    let curl_log = bare.sandbox.home_directory().join("curl.log");
 
     bare.sandbox
         .run_script(

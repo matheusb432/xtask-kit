@@ -3,37 +3,37 @@ set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 _default:
     @just --list --unsorted
 
-# Run repository setup after Rust is installed. Without Cargo: `sh xtask/bootstrap.sh`.
+# Set up the repository after Rust is installed. Without Cargo: `sh xtask/bootstrap.sh`.
 [group('setup')]
 bootstrap *args:
     cargo run --quiet -p xtask -- bootstrap {{ args }}
 
-# Apply Markdown and Rust formatting in place.
+# Format Markdown and Rust.
 [group('quality')]
 fmt *args:
     cargo run --quiet -p xtask -- fmt {{ args }}
 
-# Check Markdown/Rust formatting and Clippy with warnings denied.
+# Check formatting and Clippy.
 [group('quality')]
 fmt-check *args:
     cargo run --quiet -p xtask -- fmt-check {{ args }}
 
-# Apply Clippy fixes, then format the repository.
+# Apply Clippy fixes, then format.
 [group('quality')]
 fix *args:
     cargo run --quiet -p xtask -- fix {{ args }}
 
-# Run tests. Defaults to all; --scope unit|e2e|all, --e2e/--all, and --verbose are supported.
+# Run tests; supports --verbose, --scope unit|e2e|all, --e2e, and --all.
 [group('quality')]
 test *args:
     cargo run --quiet -p xtask -- test {{ args }}
 
-# Run the app/service stub. -r/--release selects the optimized profile.
+# Run the app stub; -r/--release selects release mode.
 [group('development')]
 up *args:
     cargo run --quiet -p xtask -- up {{ args }}
 
-# Run full tests, then the release stub; -f/--force skips the test preflight.
+# Run the release stub; -f/--force skips the test preflight.
 [group('release')]
 ship *args:
     cargo run --quiet -p xtask -- ship {{ args }}

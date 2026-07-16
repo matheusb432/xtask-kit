@@ -1,30 +1,29 @@
 
 
-# Run `sh {{project-name}}/bootstrap.sh` manually if Cargo is missing.
-# Run the repository bootstrap after the toolchain exists.
+# Set up the repository after Rust is installed. Without Cargo, run `sh {{project-name}}/bootstrap.sh`.
 bootstrap *args:
-    cargo run --quiet -p {{project-name}} -- bootstrap {% raw %}{{ args }}{% endraw %}
+    cargo run --quiet -p {{ project-name }} -- bootstrap {% raw %}{{ args }}{% endraw %}
 
-# TODO: add your repo's cmd description or remove this if unused.
+# Format Markdown and Rust.
 fmt *args:
-    cargo run --quiet -p {{project-name}} -- fmt {% raw %}{{ args }}{% endraw %}
+    cargo run --quiet -p {{ project-name }} -- fmt {% raw %}{{ args }}{% endraw %}
 
-# TODO: add your repo's cmd description or remove this if unused.
+# Check formatting and Clippy.
 fmt-check *args:
-    cargo run --quiet -p {{project-name}} -- fmt-check {% raw %}{{ args }}{% endraw %}
+    cargo run --quiet -p {{ project-name }} -- fmt-check {% raw %}{{ args }}{% endraw %}
 
-# TODO: add your repo's cmd description or remove this if unused.
+# Apply Clippy fixes, then format.
 fix *args:
-    cargo run --quiet -p {{project-name}} -- fix {% raw %}{{ args }}{% endraw %}
+    cargo run --quiet -p {{ project-name }} -- fix {% raw %}{{ args }}{% endraw %}
 
-# Run the test suite (terse). --verbose streams logs; --scope unit|e2e|all (or --e2e / --all).
+# Run tests; supports --verbose, --scope unit|e2e|all, --e2e, and --all.
 test *args:
-    cargo run --quiet -p {{project-name}} -- test {% raw %}{{ args }}{% endraw %}
+    cargo run --quiet -p {{ project-name }} -- test {% raw %}{{ args }}{% endraw %}
 
-# Run the app/service locally. -r/--release runs the optimized build.
+# Run the app stub; -r/--release selects release mode.
 up *args:
-    cargo run --quiet -p {{project-name}} -- up {% raw %}{{ args }}{% endraw %}
+    cargo run --quiet -p {{ project-name }} -- up {% raw %}{{ args }}{% endraw %}
 
-# Build the release artifact (runs the full-suite test preflight unless -f/--force).
+# Run the release stub; -f/--force skips the test preflight.
 ship *args:
-    cargo run --quiet -p {{project-name}} -- ship {% raw %}{{ args }}{% endraw %}
+    cargo run --quiet -p {{ project-name }} -- ship {% raw %}{{ args }}{% endraw %}

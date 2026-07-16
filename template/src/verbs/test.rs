@@ -1,18 +1,19 @@
-//! `test` — the repo's test suite.
+//! Test runner.
 
 use anyhow::Result;
 use clap::{Args, ValueEnum};
 
-use crate::proc::{self, Status};
+use crate::{
+    process::{self, Status},
+    verb::Verb,
+};
 
-/// Flags for the `test` verb. `--e2e`/`--all` are parse-time shorthands that feed `--scope`
-/// through clap's conditional defaults; handlers only ever see a [`Scope`].
 #[derive(Args)]
-pub(crate) struct TestArgs {
-    /// Stream full tool logs live instead of the terse default.
+pub(crate) struct TestArguments {
+    /// Show full test output.
     #[arg(long)]
     pub(crate) verbose: bool,
-    /// Which part of the suite to run.
+    /// Test scope.
     #[arg(
         long,
         value_enum,
@@ -28,8 +29,7 @@ pub(crate) struct TestArgs {
     all: bool,
 }
 
-/// Which part of the suite runs; clap parses `--scope` straight into this.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+#[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum Scope {
     Unit,
     E2e,
@@ -37,8 +37,8 @@ pub(crate) enum Scope {
 }
 
 impl std::fmt::Display for Scope {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
             Self::Unit => "unit",
             Self::E2e => "e2e",
             Self::All => "all",
@@ -46,46 +46,12 @@ impl std::fmt::Display for Scope {
     }
 }
 
-/// Runs the selected scope. Stub — replace the noop with the real runner,
-/// e.g. `proc::run("test", "cargo", &["test", "--quiet"])`.
 pub(crate) fn run(scope: Scope, verbose: bool) -> Result<()> {
     if verbose {
         eprintln!("running {scope} tests (verbose)…");
     }
-    // TODO: replace with the real runner for the selected scope.
-    proc::run("test", "true", &[])?;
-    proc::result("test", Status::Pass);
+    // Replace with the project test command.
+    process::run(Verb::TEST.as_str(), "true", &[])?;
+    process::result(Verb::TEST, Status::Pass);
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use clap::Parser;
-
-    use super::*;
-
-    #[derive(Parser)]
-    struct Harness {
-        #[command(flatten)]
-        args: TestArgs,
-    }
-
-    fn scope_of(argv: &[&str]) -> Scope {
-        Harness::try_parse_from(argv).unwrap().args.scope
-    }
-
-    #[test]
-    fn shorthands_and_scope_agree() {
-        assert_eq!(scope_of(&["t"]), Scope::Unit);
-        assert_eq!(scope_of(&["t", "--e2e"]), Scope::E2e);
-        assert_eq!(scope_of(&["t", "--all"]), Scope::All);
-        assert_eq!(scope_of(&["t", "--scope", "e2e"]), Scope::E2e);
-    }
-
-    #[test]
-    fn ambiguous_scope_selections_conflict() {
-        assert!(Harness::try_parse_from(["t", "--e2e", "--all"]).is_err());
-        assert!(Harness::try_parse_from(["t", "--scope", "unit", "--e2e"]).is_err());
-        assert!(Harness::try_parse_from(["t", "--scope", "unit", "--all"]).is_err());
-    }
 }

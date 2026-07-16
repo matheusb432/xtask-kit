@@ -1,4 +1,4 @@
-//! Runs cargo-generate against this repo's `template/` exactly as the README documents.
+//! Template generation.
 
 use std::path::{Path, PathBuf};
 
@@ -6,43 +6,42 @@ use anyhow::{Context, Result};
 
 use crate::run;
 
-/// The xtask-kit repo root (this crate lives at `<root>/e2e`).
-fn repo_root() -> PathBuf {
+fn repository_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("e2e crate sits one level under the repo root")
         .to_path_buf()
 }
 
-/// Generates the template into `<dest>/<name>` — mirroring the documented
-/// `cargo generate … template --name <name> --vcs none --destination <dest>` — and returns the
-/// generated crate dir.
+/// Generates a template crate.
 ///
 /// # Errors
 ///
-/// Returns an error when cargo-generate is missing or the generation fails.
-pub fn generate(dest: &Path, name: &str) -> Result<PathBuf> {
-    let root = repo_root();
-    let root = root.to_str().context("repo root is not UTF-8")?;
-    let dest_str = dest.to_str().context("destination is not UTF-8")?;
+/// Returns an error when generation fails.
+pub fn generate(destination: &Path, name: &str) -> Result<PathBuf> {
+    let repository_root = repository_root();
+    let repository_root = repository_root
+        .to_str()
+        .context("repository root is not UTF-8")?;
+    let destination_text = destination.to_str().context("destination is not UTF-8")?;
     run::run_in(
-        dest,
+        destination,
         "cargo",
         &[
             "generate",
             "--path",
-            root,
+            repository_root,
             "template",
             "--name",
             name,
             "--vcs",
             "none",
             "--destination",
-            dest_str,
+            destination_text,
         ],
         &[],
     )?
     .expect_success()
     .context("cargo-generate failed (install with `cargo install cargo-generate`)")?;
-    Ok(dest.join(name))
+    Ok(destination.join(name))
 }

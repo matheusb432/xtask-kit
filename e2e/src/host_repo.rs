@@ -1,6 +1,4 @@
-//! Scaffolds a minimal host repo and wires the generated harness into it byte-for-byte the way
-//! the READMEs document: workspace member + `justfile.snippet` paste. Anything this scaffolder
-//! must do beyond the documented steps is a devex gap — fix the docs, not this file.
+//! Generated host workspace support.
 
 use std::{fs, path::Path};
 
@@ -9,26 +7,23 @@ use tempfile::TempDir;
 
 use crate::generate;
 
-/// The exact stub line the template README tells users to replace to wire `up` to their app.
-/// Kept in lockstep with `template/src/verbs/up.rs` — a mismatch fails the journey loudly.
-const UP_STUB_MARKER: &str = r#"    proc::run("up", "true", &[])?;"#;
+const UP_STUB_MARKER: &str = r#"    process::run(Verb::UP.as_str(), "true", &[])?;"#;
 
-/// A scaffolded host repo with the harness generated at repo-root `<name>/` and wired in.
+/// A generated host workspace.
 pub struct HostRepo {
     dir: TempDir,
     name: String,
 }
 
 impl HostRepo {
-    /// Builds the host: an `app` bin crate, a workspace `Cargo.toml`, the harness generated
-    /// at the repo root, and a justfile whose recipes are the pasted (already-expanded) snippet.
+    /// Builds a host workspace.
     ///
     /// # Errors
     ///
-    /// Returns an error when generation or any scaffold write fails.
+    /// Returns an error when generation or a write fails.
     pub fn scaffold(name: &str) -> Result<Self> {
-        let dir = tempfile::tempdir()?;
-        let root = dir.path();
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
 
         fs::write(
             root.join("Cargo.toml"),
@@ -44,45 +39,44 @@ impl HostRepo {
             "fn main() {\n    println!(\"app serving (simulated)\");\n}\n",
         )?;
 
-        let crate_dir = generate::generate(root, name)?;
+        let crate_directory = generate::generate(root, name)?;
 
-        let snippet = fs::read_to_string(crate_dir.join("justfile.snippet"))?;
+        let snippet = fs::read_to_string(crate_directory.join("justfile.snippet"))?;
         fs::write(
             root.join("justfile"),
             format!("set shell := [\"bash\", \"-eu\", \"-o\", \"pipefail\", \"-c\"]\n\n{snippet}"),
         )?;
 
         Ok(Self {
-            dir,
+            dir: directory,
             name: name.to_string(),
         })
     }
 
+    /// Returns the workspace root.
     #[must_use]
     pub fn root(&self) -> &Path {
         self.dir.path()
     }
 
-    /// Simulates the documented "replace the noop bodies" step: rewires the `up` stub to launch
-    /// the host's `app` crate.
+    /// Replaces the `up` stub with the test app.
     ///
     /// # Errors
     ///
-    /// Returns an error when the template's stub marker drifted (update [`UP_STUB_MARKER`] and
-    /// the template README together).
-    pub fn wire_up_to_app(&self) -> Result<()> {
-        let up_rs = self.dir.path().join(&self.name).join("src/verbs/up.rs");
-        let src = fs::read_to_string(&up_rs)?;
+    /// Returns an error when the stub changed or the file cannot be written.
+    pub fn wire_up_to_application(&self) -> Result<()> {
+        let path = self.dir.path().join(&self.name).join("src/verbs/up.rs");
+        let source = fs::read_to_string(&path)?;
         ensure!(
-            src.contains(UP_STUB_MARKER),
+            source.contains(UP_STUB_MARKER),
             "up stub marker not found in {} — template drifted",
-            up_rs.display()
+            path.display()
         );
-        let patched = src.replace(
+        let patched = source.replace(
             UP_STUB_MARKER,
-            r#"    proc::run("up", "cargo", &["run", "--quiet", "-p", "app"])?;"#,
+            r#"    process::run(Verb::UP.as_str(), "cargo", &["run", "--quiet", "-p", "app"])?;"#,
         );
-        fs::write(&up_rs, patched)?;
+        fs::write(path, patched)?;
         Ok(())
     }
 }

@@ -491,7 +491,6 @@ dependencies = [
  "clap",
  "clap-cargo",
  "predicates",
- "tempfile",
 ]
 
 [[package]]
