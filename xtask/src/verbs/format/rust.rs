@@ -3,7 +3,6 @@
 use super::FormatMode;
 use crate::task::Step;
 
-/// Plans workspace rustfmt; nightly writes use two passes.
 pub(super) fn format_steps(toolchain: Option<&str>, mode: FormatMode) -> Vec<Step> {
     let passes = match (toolchain, mode) {
         (Some(_), FormatMode::Write) => 2,
@@ -22,7 +21,6 @@ pub(super) fn format_steps(toolchain: Option<&str>, mode: FormatMode) -> Vec<Ste
         .collect()
 }
 
-/// Plans rustfmt for sources outside the workspace.
 pub(super) fn source_format_steps(
     toolchain: Option<&str>,
     files: &[String],
@@ -139,10 +137,10 @@ mod tests {
     }
 
     #[test]
-    fn clippy_steps_target_the_whole_workspace() {
-        let check_step = clippy_check_step();
+    fn clippy_check_denies_warnings() {
+        let step = clippy_check_step();
         assert_eq!(
-            arguments_of(&check_step),
+            arguments_of(&step),
             [
                 "clippy",
                 "--workspace",
@@ -152,7 +150,10 @@ mod tests {
                 "warnings"
             ]
         );
+    }
 
+    #[test]
+    fn clippy_fix_includes_forwarded_arguments() {
         let fix = clippy_fix_step(&["-W".into(), "clippy::nursery".into()]);
         assert_eq!(
             arguments_of(&fix),

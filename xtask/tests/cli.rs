@@ -5,7 +5,7 @@ use predicates::prelude::*;
 
 #[test]
 fn help_lists_the_verb_surface() {
-    Command::cargo_bin("xtask")
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))
         .unwrap()
         .arg("--help")
         .assert()
@@ -21,7 +21,7 @@ fn help_lists_the_verb_surface() {
 
 #[test]
 fn forced_color_help_uses_cargo_palette() {
-    Command::cargo_bin("xtask")
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))
         .unwrap()
         .arg("--help")
         .env_remove("NO_COLOR")
@@ -34,7 +34,7 @@ fn forced_color_help_uses_cargo_palette() {
 
 #[test]
 fn fix_documents_forwarded_args() {
-    Command::cargo_bin("xtask")
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))
         .unwrap()
         .args(["fix", "--help"])
         .assert()
@@ -44,7 +44,7 @@ fn fix_documents_forwarded_args() {
 
 #[test]
 fn test_exposes_its_flags() {
-    Command::cargo_bin("xtask")
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))
         .unwrap()
         .args(["test", "--help"])
         .assert()
@@ -58,7 +58,7 @@ fn test_exposes_its_flags() {
 
 #[test]
 fn test_rejects_an_unknown_scope() {
-    Command::cargo_bin("xtask")
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))
         .unwrap()
         .args(["test", "--scope", "bogus"])
         .assert()
@@ -68,7 +68,7 @@ fn test_rejects_an_unknown_scope() {
 
 #[test]
 fn test_e2e_and_all_are_mutually_exclusive() {
-    Command::cargo_bin("xtask")
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))
         .unwrap()
         .args(["test", "--e2e", "--all"])
         .assert()
@@ -78,7 +78,7 @@ fn test_e2e_and_all_are_mutually_exclusive() {
 
 #[test]
 fn ship_documents_the_force_flag() {
-    Command::cargo_bin("xtask")
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))
         .unwrap()
         .args(["ship", "--help"])
         .assert()
@@ -88,7 +88,7 @@ fn ship_documents_the_force_flag() {
 
 #[test]
 fn unknown_verb_is_rejected() {
-    Command::cargo_bin("xtask")
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))
         .unwrap()
         .arg("definitely-not-a-verb")
         .assert()

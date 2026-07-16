@@ -5,6 +5,7 @@ use clap::Parser;
 
 mod cli;
 mod process;
+mod project;
 mod task;
 mod verb;
 mod verbs;

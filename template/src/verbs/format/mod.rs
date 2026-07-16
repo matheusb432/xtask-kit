@@ -39,6 +39,9 @@ impl FormatMode {
 const NIGHTLY_FILE: &str = ".rustfmt-nightly";
 
 const MDFORMAT_FILE: &str = ".mdformat.toml";
+const MARKDOWN_NAMES_EXCLUDED: &[&str] = &["AGENTS.md", "development tooling.md", "README.md"];
+const SOURCE_DIRECTORY_EXTRA: &str = "template";
+const SOURCE_PATTERNS_EXTRA: &[&str] = &["template/**/*.rs"];
 
 pub(crate) fn run() -> Result<()> {
     task::run_all(&format_steps(FormatMode::Write)?)?;
@@ -62,9 +65,18 @@ pub(crate) fn fix(arguments_extra: &[String]) -> Result<()> {
 }
 
 fn format_steps(mode: FormatMode) -> Result<Vec<task::Step>> {
-    let mut steps = rust::format_steps(nightly_pin()?.as_deref(), mode);
+    let toolchain = nightly_pin()?;
+    let mut steps = rust::format_steps(toolchain.as_deref(), mode);
+    steps.extend(rust::source_format_steps(
+        toolchain.as_deref(),
+        &source_files_extra(SOURCE_DIRECTORY_EXTRA, SOURCE_PATTERNS_EXTRA)?,
+        mode,
+    ));
     if Path::new(MDFORMAT_FILE).is_file() {
-        steps.extend(markdown::format_step(&markdown_files()?, mode));
+        steps.extend(markdown::format_step(
+            &markdown_files(MARKDOWN_NAMES_EXCLUDED)?,
+            mode,
+        ));
     }
     Ok(steps)
 }
@@ -88,25 +100,50 @@ fn parse_nightly_pin(contents: &str) -> Result<String> {
     Ok(toolchain.to_string())
 }
 
-fn markdown_files() -> Result<Vec<String>> {
-    let output = process::capture(
-        "git ls-files",
-        "git",
-        &[
-            "ls-files",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            "--",
-            "*.md",
-        ],
-    )?;
-    Ok(output
+fn markdown_files(names_excluded: &[&str]) -> Result<Vec<String>> {
+    Ok(exclude_file_names(git_files(&["*.md"])?, names_excluded))
+}
+
+fn source_files_extra(directory: &str, patterns: &[&str]) -> Result<Vec<String>> {
+    if !Path::new(directory).is_dir() || patterns.is_empty() {
+        return Ok(Vec::new());
+    }
+    git_files(patterns)
+}
+
+fn git_files(patterns: &[&str]) -> Result<Vec<String>> {
+    let arguments = [
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+        "--",
+    ]
+    .into_iter()
+    .chain(patterns.iter().copied())
+    .collect::<Vec<_>>();
+    let output = process::capture("git ls-files", "git", &arguments)?;
+    Ok(paths_from_null_separated(&output))
+}
+
+fn exclude_file_names(files: Vec<String>, names_excluded: &[&str]) -> Vec<String> {
+    files
+        .into_iter()
+        .filter(|path| {
+            Path::new(path)
+                .file_name()
+                .is_none_or(|name| !names_excluded.iter().any(|excluded| name == *excluded))
+        })
+        .collect()
+}
+
+fn paths_from_null_separated(output: &str) -> Vec<String> {
+    output
         .split('\0')
         .filter(|path| !path.is_empty())
         .map(str::to_string)
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]
@@ -125,5 +162,19 @@ mod tests {
     fn blank_nightly_marker_is_rejected() {
         assert!(parse_nightly_pin("").is_err());
         assert!(parse_nightly_pin("   \n\t").is_err());
+    }
+
+    #[test]
+    fn excluded_markdown_names_are_removed() {
+        let files = vec![
+            "README.md".to_string(),
+            "docs/README.md".to_string(),
+            "development tooling.md".to_string(),
+            "docs/notes.md".to_string(),
+        ];
+        assert_eq!(
+            exclude_file_names(files, &["README.md", "development tooling.md"]),
+            ["docs/notes.md"]
+        );
     }
 }

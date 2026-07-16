@@ -32,7 +32,7 @@ pub(crate) enum Command {
     /// Set up the development environment after Rust is installed.
     #[command(name = Verb::BOOTSTRAP.as_str())]
     Bootstrap,
-    /// Run tests. (Stub.)
+    /// Run tests.
     #[command(name = Verb::TEST.as_str())]
     Test(TestArguments),
     /// Run the app locally. (Stub.)

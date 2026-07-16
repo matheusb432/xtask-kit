@@ -2,15 +2,13 @@
 
 use std::{fs, path::Path};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use tempfile::TempDir;
 
 use crate::generate;
 
 const ROOT_MANIFEST: &str = include_str!("../../Cargo.toml");
 const WORKSPACE_POLICY_HEADER: &str = "[workspace.package]";
-
-const UP_STUB_MARKER: &str = r#"    process::run(Verb::UP.as_str(), "true", &[])?;"#;
 
 fn host_workspace_manifest(root_manifest: &str, name: &str) -> Result<String> {
     let policy_offset = root_manifest
@@ -25,7 +23,6 @@ fn host_workspace_manifest(root_manifest: &str, name: &str) -> Result<String> {
 /// A generated host workspace.
 pub struct HostRepo {
     dir: TempDir,
-    name: String,
 }
 
 impl HostRepo {
@@ -60,37 +57,13 @@ impl HostRepo {
             format!("set shell := [\"bash\", \"-eu\", \"-o\", \"pipefail\", \"-c\"]\n\n{snippet}"),
         )?;
 
-        Ok(Self {
-            dir: directory,
-            name: name.to_string(),
-        })
+        Ok(Self { dir: directory })
     }
 
     /// Returns the workspace root.
     #[must_use]
     pub fn root(&self) -> &Path {
         self.dir.path()
-    }
-
-    /// Replaces the `up` stub with the test app.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the stub changed or the file cannot be written.
-    pub fn wire_up_to_application(&self) -> Result<()> {
-        let path = self.dir.path().join(&self.name).join("src/verbs/up.rs");
-        let source = fs::read_to_string(&path)?;
-        ensure!(
-            source.contains(UP_STUB_MARKER),
-            "up stub marker not found in {} — template drifted",
-            path.display()
-        );
-        let patched = source.replace(
-            UP_STUB_MARKER,
-            r#"    process::run(Verb::UP.as_str(), "cargo", &["run", "--quiet", "-p", "app"])?;"#,
-        );
-        fs::write(path, patched)?;
-        Ok(())
     }
 }
 

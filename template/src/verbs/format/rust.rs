@@ -3,7 +3,6 @@
 use super::FormatMode;
 use crate::task::Step;
 
-/// Plans workspace rustfmt; nightly writes use two passes.
 pub(super) fn format_steps(toolchain: Option<&str>, mode: FormatMode) -> Vec<Step> {
     let passes = match (toolchain, mode) {
         (Some(_), FormatMode::Write) => 2,
@@ -22,11 +21,44 @@ pub(super) fn format_steps(toolchain: Option<&str>, mode: FormatMode) -> Vec<Ste
         .collect()
 }
 
+pub(super) fn source_format_steps(
+    toolchain: Option<&str>,
+    files: &[String],
+    mode: FormatMode,
+) -> Vec<Step> {
+    if files.is_empty() {
+        return Vec::new();
+    }
+    let passes = match (toolchain, mode) {
+        (Some(_), FormatMode::Write) => 2,
+        _ => 1,
+    };
+    (0..passes)
+        .map(|_| {
+            let step = match toolchain {
+                Some(toolchain) => {
+                    Step::new("rustfmt:template", "rustup", ["run", toolchain, "rustfmt"])
+                }
+                None => Step::new("rustfmt:template", "rustfmt", Vec::<&str>::new()),
+            };
+            step.with_arguments(mode.check_argument())
+                .with_arguments(files.iter().cloned())
+        })
+        .collect()
+}
+
 pub(super) fn clippy_check_step() -> Step {
     Step::new(
         "clippy",
         "cargo",
-        ["clippy", "--workspace", "--all-targets"],
+        [
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
     )
 }
 
@@ -87,13 +119,41 @@ mod tests {
     }
 
     #[test]
-    fn clippy_steps_target_the_whole_workspace() {
-        let check_step = clippy_check_step();
+    fn excluded_sources_use_the_pinned_rustfmt() {
+        let files = vec!["template/src/main.rs".to_string()];
+        let steps = source_format_steps(Some("nightly-x"), &files, FormatMode::Check);
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].program(), "rustup");
         assert_eq!(
-            arguments_of(&check_step),
-            ["clippy", "--workspace", "--all-targets"]
+            arguments_of(&steps[0]),
+            [
+                "run",
+                "nightly-x",
+                "rustfmt",
+                "--check",
+                "template/src/main.rs"
+            ]
         );
+    }
 
+    #[test]
+    fn clippy_check_denies_warnings() {
+        let step = clippy_check_step();
+        assert_eq!(
+            arguments_of(&step),
+            [
+                "clippy",
+                "--workspace",
+                "--all-targets",
+                "--",
+                "-D",
+                "warnings"
+            ]
+        );
+    }
+
+    #[test]
+    fn clippy_fix_includes_forwarded_arguments() {
         let fix = clippy_fix_step(&["-W".into(), "clippy::nursery".into()]);
         assert_eq!(
             arguments_of(&fix),
