@@ -1,8 +1,9 @@
 
 
-# installs rustup, then runs the bootstrap verb
+# Run `sh {{project-name}}/bootstrap.sh` manually if Cargo is missing.
+# Run the repository bootstrap after the toolchain exists.
 bootstrap *args:
-    sh {{project-name}}/bootstrap.sh {% raw %}{{ args }}{% endraw %}
+    cargo run --quiet -p {{project-name}} -- bootstrap {% raw %}{{ args }}{% endraw %}
 
 # TODO: add your repo's cmd description or remove this if unused.
 fmt *args:

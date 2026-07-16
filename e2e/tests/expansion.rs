@@ -50,6 +50,15 @@ fn template_expands_clean_and_generated_tests_pass() -> Result<()> {
         "just arg placeholder must survive Liquid expansion"
     );
     assert!(
+        snippet.contains("Run `sh smoke/bootstrap.sh` manually if Cargo is missing."),
+        "snippet must document the optional installer"
+    );
+    assert!(
+        snippet
+            .contains("bootstrap *args:\n    cargo run --quiet -p smoke -- bootstrap {{ args }}"),
+        "bootstrap recipe must invoke the Rust verb directly"
+    );
+    assert!(
         !snippet.contains("doctor"),
         "doctor recipe leaked into the snippet"
     );

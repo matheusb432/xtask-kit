@@ -13,14 +13,16 @@
 - `src/task.rs` — labeled command steps, the runner port, and run/check orchestration.
 - `src/proc.rs` — child-process helpers and the `RESULT scope=… status=…` contract.
 - `tests/cli.rs` — `assert_cmd` arg-surface tests.
-- `bootstrap.sh` — installs the Rust toolchain, then `exec`s `cargo run -p {{project-name}} -- bootstrap`.
+- `bootstrap.sh` — optionally installs the Rust toolchain when Cargo is missing.
 
 ## Wiring it into the host repo
 
 See `justfile.snippet`:
 
 1. Add the crate's directory to the host workspace's root `Cargo.toml` `members`.
-2. Paste the one-line forwarder recipes into the host justfile.
+2. If Cargo is missing, run `sh {{project-name}}/bootstrap.sh` manually.
+3. Paste the one-line forwarder recipes into the host justfile.
+4. Run `just bootstrap` for repository setup.
 
 ## Formatters
 
