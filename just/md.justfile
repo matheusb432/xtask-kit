@@ -1,10 +1,9 @@
-# Markdown formatting (mdformat).
-# Driven off `git ls-files` so gitignored files (vendored skills, plans, build dirs) are never touched.
+# Markdown formatting (mdformat), excluding the protected root docs.
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 set working-directory := '..'
 
 _run *flags:
-    git ls-files --cached --others --exclude-standard -z -- '*.md' \
+    git ls-files --cached --others --exclude-standard -z -- '*.md' ':!AGENTS.md' ':!README.md' \
       | xargs -0 -r uvx --python 3.13 --with mdformat-gfm --with mdformat-gfm-alerts --with mdformat-wikilink --with mdformat-frontmatter mdformat {{ flags }}
 
 # Format all tracked Markdown in place.

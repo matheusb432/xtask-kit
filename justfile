@@ -18,7 +18,7 @@ fmt:
     just md fmt
     just rust fmt
 
-# Read-only quality gate: Markdown + Rust formatting drift.
+# Read-only quality gate: Markdown/Rust formatting and Clippy with warnings denied.
 [group('quality')]
 fmt-check:
     just md fmt-check

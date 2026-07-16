@@ -7,8 +7,7 @@ use anyhow::{Context, Result};
 use crate::run;
 
 /// The xtask-kit repo root (this crate lives at `<root>/e2e`).
-#[must_use]
-pub fn repo_root() -> PathBuf {
+fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("e2e crate sits one level under the repo root")
