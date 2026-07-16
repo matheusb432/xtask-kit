@@ -2,12 +2,25 @@
 
 use std::{fs, path::Path};
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use tempfile::TempDir;
 
 use crate::generate;
 
+const ROOT_MANIFEST: &str = include_str!("../../Cargo.toml");
+const WORKSPACE_POLICY_HEADER: &str = "[workspace.package]";
+
 const UP_STUB_MARKER: &str = r#"    process::run(Verb::UP.as_str(), "true", &[])?;"#;
+
+fn host_workspace_manifest(root_manifest: &str, name: &str) -> Result<String> {
+    let policy_offset = root_manifest
+        .find(WORKSPACE_POLICY_HEADER)
+        .context("root manifest has no workspace package policy")?;
+    Ok(format!(
+        "[workspace]\nresolver = \"3\"\nmembers = [\"app\", \"{name}\"]\n\n{}",
+        &root_manifest[policy_offset..]
+    ))
+}
 
 /// A generated host workspace.
 pub struct HostRepo {
@@ -27,12 +40,12 @@ impl HostRepo {
 
         fs::write(
             root.join("Cargo.toml"),
-            format!("[workspace]\nresolver = \"3\"\nmembers = [\"app\", \"{name}\"]\n"),
+            host_workspace_manifest(ROOT_MANIFEST, name)?,
         )?;
         fs::create_dir_all(root.join("app/src"))?;
         fs::write(
             root.join("app/Cargo.toml"),
-            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition.workspace = true\n",
         )?;
         fs::write(
             root.join("app/src/main.rs"),
@@ -78,5 +91,19 @@ impl HostRepo {
         );
         fs::write(path, patched)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_workspace_manifest_preserves_canonical_policy() {
+        let root_manifest = "[workspace]\nmembers = [\"old\"]\n\n[workspace.package]\nedition = \"2024\"\n\n[workspace.dependencies]\nanyhow = \"1\"\n";
+        assert_eq!(
+            host_workspace_manifest(root_manifest, "xtask").unwrap(),
+            "[workspace]\nresolver = \"3\"\nmembers = [\"app\", \"xtask\"]\n\n[workspace.package]\nedition = \"2024\"\n\n[workspace.dependencies]\nanyhow = \"1\"\n"
+        );
     }
 }

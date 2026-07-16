@@ -3,18 +3,28 @@
 use std::fs;
 
 use anyhow::Result;
-use xtask_kit_e2e::{generate, run};
+use xtask_kit_e2e::{host_repo::HostRepo, run};
+
+const MANIFEST_ENTRIES_WORKSPACE: &[&str] = &[
+    "edition.workspace = true",
+    "anyhow = { workspace = true }",
+    "assert_cmd = { workspace = true }",
+    "clap = { workspace = true }",
+    "clap-cargo = { workspace = true }",
+    "predicates = { workspace = true }",
+    "[lints]\nworkspace = true",
+];
 
 #[test]
 fn template_expands_clean_and_generated_tests_pass() -> Result<()> {
-    let temporary_directory = tempfile::tempdir()?;
-    let crate_directory = generate::generate(temporary_directory.path(), "smoke")?;
+    let host = HostRepo::scaffold("smoke")?;
+    let crate_directory = host.root().join("smoke");
 
     let manifest = fs::read_to_string(crate_directory.join("Cargo.toml"))?;
-    assert!(
-        manifest.contains(r#"name = "smoke""#),
-        "crate name not substituted"
-    );
+    assert!(manifest.contains("name = \"smoke\""), "name not expanded");
+    for entry in MANIFEST_ENTRIES_WORKSPACE {
+        assert!(manifest.contains(entry), "missing `{entry}`");
+    }
 
     for entry in walkdir::WalkDir::new(&crate_directory) {
         let entry = entry?;
@@ -63,6 +73,12 @@ fn template_expands_clean_and_generated_tests_pass() -> Result<()> {
         "cargo-generate.toml leaked"
     );
 
-    run::run_in(&crate_directory, "cargo", &["test", "--quiet"], &[])?.expect_success()?;
+    run::run_in(
+        host.root(),
+        "cargo",
+        &["test", "--quiet", "-p", "smoke"],
+        &[],
+    )?
+    .expect_success()?;
     Ok(())
 }
