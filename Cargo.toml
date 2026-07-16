@@ -15,6 +15,7 @@ predicates = "3.1.4"
 tempfile = "3"
 walkdir = "2"
 
+# Avoid tweaking, prefer fixing the lints.
 [workspace.lints.clippy]
 all = { level = "warn", priority = -2 }
 pedantic = { level = "warn", priority = -2 }

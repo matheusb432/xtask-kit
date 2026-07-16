@@ -1,2 +1,3 @@
+# Avoid tweaking, prefer fixing the lints.
 avoid-breaking-exported-api = false
 cognitive-complexity-threshold = 30
