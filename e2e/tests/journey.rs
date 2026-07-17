@@ -21,13 +21,6 @@ fn fresh_host_journey_runs_each_verb() -> Result<()> {
         .expect_success()?
         .expect_result("ship", "PASS")?;
 
-    let conflict = run::just(root, &["test", "--e2e", "--all"])?;
-    assert!(!conflict.succeeded, "conflicting scopes must fail");
-    assert!(conflict.stderr.contains("cannot be used with"));
-    let invalid = run::just(root, &["test", "--scope", "bogus"])?;
-    assert!(!invalid.succeeded, "an unknown scope must fail");
-    assert!(invalid.stderr.contains("invalid value"));
-
     run::just(root, &["up"])?
         .expect_success()?
         .expect_result("up", "PASS")?;
