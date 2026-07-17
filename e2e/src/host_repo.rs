@@ -73,10 +73,10 @@ mod tests {
 
     #[test]
     fn host_workspace_manifest_preserves_canonical_policy() {
-        let root_manifest = "[workspace]\nmembers = [\"old\"]\n\n[workspace.package]\nedition = \"2024\"\n\n[workspace.dependencies]\nanyhow = \"1\"\n";
+        let root_manifest = "[workspace]\nmembers = [\"old\"]\n\n[workspace.package]\nedition = \"2024\"\nrust-version = \"1.97\"\n\n[workspace.dependencies]\nanyhow = \"1.0.103\"\n";
         assert_eq!(
             host_workspace_manifest(root_manifest, "xtask").unwrap(),
-            "[workspace]\nresolver = \"3\"\nmembers = [\"app\", \"xtask\"]\n\n[workspace.package]\nedition = \"2024\"\n\n[workspace.dependencies]\nanyhow = \"1\"\n"
+            "[workspace]\nresolver = \"3\"\nmembers = [\"app\", \"xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nrust-version = \"1.97\"\n\n[workspace.dependencies]\nanyhow = \"1.0.103\"\n"
         );
     }
 }
