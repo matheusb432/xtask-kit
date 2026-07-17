@@ -50,6 +50,10 @@ fn template_expands_clean_and_generated_tests_pass() -> Result<()> {
         "just arg placeholder must survive Liquid expansion"
     );
     assert!(
+        snippet.contains("export CARGO_BUILD_BUILD_DIR := \"target/build\""),
+        "snippet must isolate Cargo build artifacts"
+    );
+    assert!(
         snippet.contains(
             "Set up the repository after Rust is installed. Without Cargo, run `sh smoke/bootstrap.sh`."
         ),
