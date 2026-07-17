@@ -5,9 +5,11 @@ pub(crate) struct Verb(&'static str);
 
 impl Verb {
     pub(crate) const BOOTSTRAP: Self = Self("bootstrap");
+    pub(crate) const CHECK: Self = Self("check");
     pub(crate) const FORMAT: Self = Self("fmt");
     pub(crate) const FORMAT_CHECK: Self = Self("fmt-check");
     pub(crate) const FIX: Self = Self("fix");
+    pub(crate) const LINT: Self = Self("lint");
     pub(crate) const SHIP: Self = Self("ship");
     pub(crate) const TEST: Self = Self("test");
     pub(crate) const UP: Self = Self("up");

@@ -14,6 +14,12 @@ fn fresh_host_journey_runs_each_verb() -> Result<()> {
     run::just(root, &["fmt-check"])?
         .expect_success()?
         .expect_result("fmt-check", "PASS")?;
+    run::just(root, &["lint"])?
+        .expect_success()?
+        .expect_result("lint", "PASS")?;
+    run::just(root, &["check"])?
+        .expect_success()?
+        .expect_result("check", "PASS")?;
     run::just(root, &["test"])?
         .expect_success()?
         .expect_result("test", "PASS")?;

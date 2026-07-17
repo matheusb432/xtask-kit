@@ -4,7 +4,9 @@ use clap::{Parser, Subcommand};
 
 use crate::{
     verb::Verb,
-    verbs::{format::FixArguments, ship::ShipArguments, test::TestArguments, up::UpArguments},
+    verbs::{
+        fix::Arguments as FixArguments, ship::ShipArguments, test::TestArguments, up::UpArguments,
+    },
 };
 
 #[derive(Parser)]
@@ -23,9 +25,15 @@ pub(crate) enum Command {
     /// Format the repository.
     #[command(name = Verb::FORMAT.as_str())]
     Format,
-    /// Check formatting and lints.
+    /// Check formatting without modifying files.
     #[command(name = Verb::FORMAT_CHECK.as_str())]
     FormatCheck,
+    /// Run repository linters.
+    #[command(name = Verb::LINT.as_str())]
+    Lint,
+    /// Run the complete read-only static quality gate.
+    #[command(name = Verb::CHECK.as_str())]
+    Check,
     /// Apply Clippy fixes, then format.
     #[command(name = Verb::FIX.as_str())]
     Fix(FixArguments),

@@ -8,9 +8,17 @@ bootstrap *args:
 fmt *args:
     cargo run --quiet -p {{ project-name }} -- fmt {% raw %}{{ args }}{% endraw %}
 
-# Check formatting and Clippy.
+# Check formatting without modifying files.
 fmt-check *args:
     cargo run --quiet -p {{ project-name }} -- fmt-check {% raw %}{{ args }}{% endraw %}
+
+# Run repository linters.
+lint:
+    cargo run --quiet -p {{ project-name }} -- lint
+
+# Run the complete read-only static quality gate.
+check:
+    cargo run --quiet -p {{ project-name }} -- check
 
 # Apply Clippy fixes, then format.
 fix *args:

@@ -1,9 +1,8 @@
-//! Formatting and lint verbs.
+//! Formatting verbs.
 
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use clap::Args;
 
 use crate::{
     process::{self, Status},
@@ -13,13 +12,6 @@ use crate::{
 
 mod markdown;
 mod rust;
-
-#[derive(Args)]
-pub(crate) struct FixArguments {
-    /// Extra arguments for `cargo clippy --fix`.
-    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-    pub(crate) arguments_extra: Vec<String>,
-}
 
 #[derive(Clone, Copy)]
 enum FormatMode {
@@ -44,24 +36,23 @@ const SOURCE_DIRECTORY_EXTRA: &str = "template";
 const SOURCE_PATTERNS_EXTRA: &[&str] = &["template/**/*.rs"];
 
 pub(crate) fn run() -> Result<()> {
-    task::run_all(&format_steps(FormatMode::Write)?)?;
+    task::run_all(&write_steps()?)?;
     process::result(Verb::FORMAT, Status::Done);
     Ok(())
 }
 
 pub(crate) fn check() -> Result<()> {
-    let mut steps = format_steps(FormatMode::Check)?;
-    steps.push(rust::clippy_check_step());
-    task::check_all(&steps, "run `just fix` / `just fmt`")?;
+    task::check_all(&check_steps()?, "run `just fmt`")?;
     process::result(Verb::FORMAT_CHECK, Status::Pass);
     Ok(())
 }
 
-pub(crate) fn fix(arguments_extra: &[String]) -> Result<()> {
-    task::run_all(&[rust::clippy_fix_step(arguments_extra)])?;
-    task::run_all(&format_steps(FormatMode::Write)?)?;
-    process::result(Verb::FIX, Status::Done);
-    Ok(())
+pub(super) fn write_steps() -> Result<Vec<task::Step>> {
+    format_steps(FormatMode::Write)
+}
+
+pub(super) fn check_steps() -> Result<Vec<task::Step>> {
+    format_steps(FormatMode::Check)
 }
 
 fn format_steps(mode: FormatMode) -> Result<Vec<task::Step>> {

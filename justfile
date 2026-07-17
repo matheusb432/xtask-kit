@@ -14,10 +14,20 @@ bootstrap *args:
 fmt *args:
     cargo run --quiet -p xtask -- fmt {{ args }}
 
-# Check formatting and Clippy.
+# Check formatting without modifying files.
 [group('quality')]
 fmt-check *args:
     cargo run --quiet -p xtask -- fmt-check {{ args }}
+
+# Run repository linters.
+[group('quality')]
+lint:
+    cargo run --quiet -p xtask -- lint
+
+# Run the complete read-only static quality gate.
+[group('quality')]
+check:
+    cargo run --quiet -p xtask -- check
 
 # Apply Clippy fixes, then format.
 [group('quality')]

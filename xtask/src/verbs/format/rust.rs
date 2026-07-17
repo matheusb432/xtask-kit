@@ -1,4 +1,4 @@
-//! Rust formatting and lint plans.
+//! Rust formatting plans.
 
 use super::FormatMode;
 use crate::task::Step;
@@ -45,36 +45,6 @@ pub(super) fn source_format_steps(
                 .with_arguments(files.iter().cloned())
         })
         .collect()
-}
-
-pub(super) fn clippy_check_step() -> Step {
-    Step::new(
-        "clippy",
-        "cargo",
-        [
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    )
-}
-
-pub(super) fn clippy_fix_step(arguments_extra: &[String]) -> Step {
-    Step::new(
-        "clippy:fix",
-        "cargo",
-        [
-            "clippy",
-            "--fix",
-            "--workspace",
-            "--all-targets",
-            "--allow-dirty",
-        ],
-    )
-    .with_arguments(arguments_extra.iter().cloned())
 }
 
 #[cfg(test)]
@@ -132,39 +102,6 @@ mod tests {
                 "rustfmt",
                 "--check",
                 "template/src/main.rs"
-            ]
-        );
-    }
-
-    #[test]
-    fn clippy_check_denies_warnings() {
-        let step = clippy_check_step();
-        assert_eq!(
-            arguments_of(&step),
-            [
-                "clippy",
-                "--workspace",
-                "--all-targets",
-                "--",
-                "-D",
-                "warnings"
-            ]
-        );
-    }
-
-    #[test]
-    fn clippy_fix_includes_forwarded_arguments() {
-        let fix = clippy_fix_step(&["-W".into(), "clippy::nursery".into()]);
-        assert_eq!(
-            arguments_of(&fix),
-            [
-                "clippy",
-                "--fix",
-                "--workspace",
-                "--all-targets",
-                "--allow-dirty",
-                "-W",
-                "clippy::nursery"
             ]
         );
     }

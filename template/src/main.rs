@@ -22,7 +22,9 @@ fn run(command: cli::Command) -> Result<()> {
     match command {
         Command::Format => verbs::format::run(),
         Command::FormatCheck => verbs::format::check(),
-        Command::Fix(arguments) => verbs::format::fix(&arguments.arguments_extra),
+        Command::Lint => verbs::lint::run(),
+        Command::Check => verbs::check::run(),
+        Command::Fix(arguments) => verbs::fix::run(&arguments.arguments_extra),
         Command::Bootstrap => verbs::bootstrap::run(),
         Command::Test(arguments) => verbs::test::run(arguments.scope, arguments.verbose),
         Command::Up(arguments) => verbs::up::run(arguments.profile()),
