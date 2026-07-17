@@ -7,6 +7,7 @@ use xtask_kit_e2e::{host_repo::HostRepo, run};
 
 const MANIFEST_ENTRIES_WORKSPACE: &[&str] = &[
     "edition.workspace = true",
+    "rust-version.workspace = true",
     "anyhow = { workspace = true }",
     "assert_cmd = { workspace = true }",
     "clap = { workspace = true }",
