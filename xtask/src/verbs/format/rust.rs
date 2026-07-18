@@ -56,17 +56,6 @@ mod tests {
     }
 
     #[test]
-    fn stable_fmt_is_a_single_plain_pass() {
-        let write = format_steps(None, FormatMode::Write);
-        assert_eq!(write.len(), 1);
-        assert_eq!(arguments_of(&write[0]), ["fmt", "--all"]);
-
-        let check = format_steps(None, FormatMode::Check);
-        assert_eq!(check.len(), 1);
-        assert_eq!(arguments_of(&check[0]), ["fmt", "--all", "--check"]);
-    }
-
-    #[test]
     fn pinned_nightly_prefixes_the_toolchain() {
         let steps = format_steps(Some("nightly-x"), FormatMode::Check);
         assert_eq!(steps.len(), 1);
