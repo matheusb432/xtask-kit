@@ -51,8 +51,8 @@ fn template_expands_clean_and_generated_tests_pass() -> Result<()> {
         "just arg placeholder must survive Liquid expansion"
     );
     assert!(
-        snippet.contains("export CARGO_BUILD_BUILD_DIR := \"target/build\""),
-        "snippet must isolate Cargo build artifacts"
+        !snippet.contains("CARGO_BUILD_BUILD_DIR"),
+        "snippet must inherit the machine Cargo cache policy"
     );
     assert!(
         snippet.contains(

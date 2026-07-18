@@ -1,5 +1,4 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
-export CARGO_BUILD_BUILD_DIR := "target/build"
 
 _default:
     @just --list --unsorted
