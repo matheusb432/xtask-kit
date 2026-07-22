@@ -1,6 +1,6 @@
 //! Generated host-workspace journey.
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use xtask_kit_e2e::{host_repo::HostRepo, run};
 
 #[test]
@@ -20,9 +20,20 @@ fn fresh_host_journey_runs_each_verb() -> Result<()> {
     run::just(root, &["check"])?
         .expect_success()?
         .expect_result("check", "PASS")?;
-    run::just(root, &["test"])?
+    let test_run = run::just(root, &["test"])?
         .expect_success()?
         .expect_result("test", "PASS")?;
+    ensure!(
+        test_run.stdout.contains("=== TEST SUMMARY ==="),
+        "missing test summary table:\n{}",
+        test_run.stdout
+    );
+    let test_log = root.join("target/xtask/logs/test.log");
+    ensure!(
+        test_log.is_file(),
+        "missing captured test log at {}",
+        test_log.display()
+    );
     run::just(root, &["ship"])?
         .expect_success()?
         .expect_result("ship", "PASS")?;

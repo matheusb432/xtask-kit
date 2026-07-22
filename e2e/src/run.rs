@@ -82,11 +82,16 @@ pub fn just(directory: &Path, arguments: &[&str]) -> Result<CommandExecution> {
     run_in(directory, "just", arguments, &[])
 }
 
-/// Checks for a matching `RESULT` line.
+/// Checks for a matching `RESULT` line; trailing fields (per-step statuses,
+/// `log=…`) are allowed after the status token.
 #[must_use]
 pub fn has_result_line(stdout: &str, scope: &str, status: &str) -> bool {
     let needle = format!("RESULT scope={scope} status={status}");
-    stdout.lines().any(|line| line.trim() == needle)
+    stdout.lines().any(|line| {
+        line.trim()
+            .strip_prefix(&needle)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    })
 }
 
 #[cfg(test)]
@@ -108,5 +113,12 @@ mod tests {
             "test",
             "PASS"
         ));
+    }
+
+    #[test]
+    fn has_result_line_accepts_trailing_fields() {
+        let output = "RESULT scope=test status=PASS all=PASS log=target/xtask/logs/test.log\n";
+        assert!(has_result_line(output, "test", "PASS"));
+        assert!(!has_result_line(output, "test", "FAIL"));
     }
 }

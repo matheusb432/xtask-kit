@@ -4,6 +4,7 @@ use anyhow::Result;
 use clap::Parser;
 
 mod cli;
+mod gate;
 mod process;
 mod project;
 mod task;

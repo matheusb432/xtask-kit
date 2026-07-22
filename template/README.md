@@ -11,7 +11,8 @@
 - `src/verbs/` — one module per verb; each owns its flags and handler.
   - `fmt/` — the `fmt` / `fmt-check` / `fix` implementation: command-plan adapters for rustfmt, clippy, and mdformat.
 - `src/task.rs` — labeled command steps, the runner port, and run/check orchestration.
-- `src/proc.rs` — child-process helpers and the `RESULT scope=… status=…` contract.
+- `src/process.rs` — child-process helpers and the `RESULT scope=… status=…` contract.
+- `src/gate.rs` — captured runs: full output to a log file, summary table, extended `RESULT` line.
 - `tests/cli.rs` — `assert_cmd` arg-surface tests.
 - `bootstrap.sh` — optionally installs the Rust toolchain when Cargo is missing.
 
@@ -42,3 +43,5 @@ See `justfile.snippet`:
 cargo run -p {{project-name}} -- fmt-check # read-only quality gate
 cargo test -p {{project-name}}             # arg-surface + unit tests
 ```
+
+`test` prints a summary and captures full output to `target/xtask/logs/test.log`; `--verbose` streams it live.

@@ -4,7 +4,7 @@ use anyhow::Result;
 use clap::{Args, ValueEnum};
 
 use crate::{
-    process::{self, Status},
+    gate::{self, Job, Kind},
     project,
     task::Step,
     verb::Verb,
@@ -12,7 +12,7 @@ use crate::{
 
 #[derive(Args)]
 pub(crate) struct TestArguments {
-    /// Show full test output.
+    /// Stream full test output live; the log still captures it.
     #[arg(long)]
     pub(crate) verbose: bool,
     /// Test scope.
@@ -60,21 +60,25 @@ impl std::fmt::Display for Scope {
 }
 
 pub(crate) fn run(scope: Scope, verbose: bool) -> Result<()> {
-    if verbose {
-        eprintln!("running {scope} tests (verbose)…");
-    }
+    let profile = project::TEST;
+    let job = Job::new(test_step(profile, scope, verbose), test_kind(profile));
+    gate::run(Verb::TEST, &[job], verbose)
+}
 
-    process::run_step(&test_step(project::TEST, scope, verbose))?;
-    process::result(Verb::TEST, Status::Pass);
-    Ok(())
+fn test_kind(profile: TestProfile) -> Kind {
+    if profile.runner_cargo.is_some() {
+        Kind::Cargo
+    } else {
+        Kind::Plain
+    }
 }
 
 fn test_step(profile: TestProfile, scope: Scope, verbose: bool) -> Step {
     let Some(runner) = profile.runner_cargo else {
-        return Step::new(Verb::TEST.as_str(), "true", std::iter::empty::<&str>());
+        return Step::new(scope.to_string(), "true", std::iter::empty::<&str>());
     };
     Step::new(
-        Verb::TEST.as_str(),
+        scope.to_string(),
         "cargo",
         cargo_arguments(scope, verbose, runner.package_e2e),
     )
@@ -82,9 +86,6 @@ fn test_step(profile: TestProfile, scope: Scope, verbose: bool) -> Step {
 
 fn cargo_arguments(scope: Scope, verbose: bool, package_e2e: &'static str) -> Vec<&'static str> {
     let mut arguments = vec!["test"];
-    if !verbose {
-        arguments.push("--quiet");
-    }
     match scope {
         Scope::Unit => arguments.extend(["--workspace", "--lib", "--bins"]),
         Scope::E2e => arguments.extend(["-p", package_e2e, "--tests"]),
@@ -114,20 +115,33 @@ mod tests {
         };
         assert_eq!(
             arguments_of(&test_step(profile, Scope::All, false)),
-            ["test", "--quiet", "--workspace"]
+            ["test", "--workspace"]
         );
         assert_eq!(
             arguments_of(&test_step(profile, Scope::Unit, false)),
-            ["test", "--quiet", "--workspace", "--lib", "--bins"]
+            ["test", "--workspace", "--lib", "--bins"]
         );
         assert_eq!(
             arguments_of(&test_step(profile, Scope::E2e, false)),
-            ["test", "--quiet", "-p", "suite-e2e", "--tests"]
+            ["test", "-p", "suite-e2e", "--tests"]
         );
         assert_eq!(
             arguments_of(&test_step(profile, Scope::E2e, true)),
             ["test", "-p", "suite-e2e", "--tests", "--", "--nocapture"]
         );
+        assert!(matches!(test_kind(profile), Kind::Cargo));
+    }
+
+    #[test]
+    fn steps_are_labeled_by_scope() {
+        let profile = TestProfile {
+            scope_default: Scope::All,
+            runner_cargo: Some(CargoTestProfile {
+                package_e2e: "suite-e2e",
+            }),
+        };
+        assert_eq!(test_step(profile, Scope::Unit, false).label(), "unit");
+        assert_eq!(test_step(profile, Scope::All, false).label(), "all");
     }
 
     #[test]
@@ -139,5 +153,6 @@ mod tests {
         let step = test_step(profile, Scope::E2e, true);
         assert_eq!(step.program(), "true");
         assert!(step.arguments().is_empty());
+        assert!(matches!(test_kind(profile), Kind::Plain));
     }
 }
