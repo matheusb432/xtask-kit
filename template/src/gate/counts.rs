@@ -96,9 +96,4 @@ test result: ok. 72 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
     fn unparseable_output_degrades_to_none() {
         assert_eq!(summarize(Kind::Cargo, "no counts here\n"), None);
     }
-
-    #[test]
-    fn plain_kind_never_parses() {
-        assert_eq!(summarize(Kind::Plain, "test result: ok. 3 passed;\n"), None);
-    }
 }

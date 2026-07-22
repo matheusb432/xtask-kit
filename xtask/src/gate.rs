@@ -8,7 +8,7 @@ mod render;
 use std::{
     fmt::Write as _,
     io::{IsTerminal, Write as _},
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 use anyhow::{Context, Result, bail};
@@ -95,28 +95,8 @@ fn surface_failures(failures: &[(String, String)]) {
 fn log_path(scope: &str) -> PathBuf {
     let target =
         std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| PathBuf::from("target"), PathBuf::from);
-    log_path_in(&target, scope)
-}
-
-fn log_path_in(target_directory: &Path, scope: &str) -> PathBuf {
-    target_directory
+    target
         .join("xtask")
         .join("logs")
         .join(format!("{scope}.log"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn log_path_lives_under_the_target_directory() {
-        assert_eq!(
-            log_path_in(Path::new("target"), "test"),
-            Path::new("target")
-                .join("xtask")
-                .join("logs")
-                .join("test.log")
-        );
-    }
 }

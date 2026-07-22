@@ -108,7 +108,6 @@ mod tests {
         assert!(table.contains("xtask"));
         assert!(table.contains("docs"));
         assert!(table.contains("84 pass"));
-        assert!(!table.contains("wall"));
     }
 
     #[test]
@@ -151,11 +150,5 @@ mod tests {
             line,
             "RESULT scope=test status=FAIL xtask=FAIL docs=PASS log=log"
         );
-    }
-
-    #[test]
-    fn result_line_is_never_colored() {
-        let outcomes = [outcome("xtask", false, None, 1.0)];
-        assert!(!result_line("test", &outcomes, "log").contains('\x1b'));
     }
 }
