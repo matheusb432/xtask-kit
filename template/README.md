@@ -44,4 +44,4 @@ cargo run -p {{project-name}} -- fmt-check # read-only quality gate
 cargo test -p {{project-name}}             # arg-surface + unit tests
 ```
 
-`test` prints a summary and captures full output to `target/xtask/logs/test.log`; `--verbose` streams it live.
+`test` prints a summary and captures full output to `target/xtask/logs/<scope>.log`; `--verbose` streams it live.

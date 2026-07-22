@@ -9,13 +9,12 @@ use std::{
     fmt::Write as _,
     io::{IsTerminal, Write as _},
     path::{Path, PathBuf},
-    time::Instant,
 };
 
 use anyhow::{Context, Result, bail};
 pub(crate) use counts::Kind;
 
-use crate::{task::Step, verb::Verb};
+use crate::task::Step;
 
 /// Lines of a failing step's output echoed to stderr in non-verbose mode.
 const FAILURE_TAIL_LINES: usize = 80;
@@ -35,14 +34,13 @@ impl Job {
 /// Runs jobs with captured output: the full log lands in
 /// `<target>/xtask/logs/<scope>.log`, stdout gets the summary table and the
 /// `RESULT` line, and a failing job's tail is surfaced on stderr.
-pub(crate) fn run(scope: Verb, jobs: &[Job], verbose: bool) -> Result<()> {
+pub(crate) fn run(scope: &str, jobs: &[Job], verbose: bool) -> Result<()> {
     let log = log_path(scope);
     if let Some(parent) = log.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("creating {}", parent.display()))?;
     }
 
-    let wall = Instant::now();
     let mut log_content = String::new();
     let mut outcomes = Vec::with_capacity(jobs.len());
     let mut failures = Vec::new();
@@ -60,21 +58,17 @@ pub(crate) fn run(scope: Verb, jobs: &[Job], verbose: bool) -> Result<()> {
             elapsed: execution.elapsed,
         });
     }
-    let wall = wall.elapsed();
 
     std::fs::write(&log, &log_content).with_context(|| format!("writing {}", log.display()))?;
 
     let color = std::io::stdout().is_terminal();
-    print!(
-        "{}",
-        render::summary_table(scope.as_str(), &outcomes, wall, color)
-    );
+    print!("{}", render::summary_table(scope, &outcomes, color));
     if !verbose {
         surface_failures(&failures);
     }
     println!(
         "{}",
-        render::result_line(scope.as_str(), &outcomes, &log.display().to_string())
+        render::result_line(scope, &outcomes, &log.display().to_string())
     );
 
     if failures.is_empty() {
@@ -98,13 +92,13 @@ fn surface_failures(failures: &[(String, String)]) {
     }
 }
 
-fn log_path(scope: Verb) -> PathBuf {
+fn log_path(scope: &str) -> PathBuf {
     let target =
         std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| PathBuf::from("target"), PathBuf::from);
     log_path_in(&target, scope)
 }
 
-fn log_path_in(target_directory: &Path, scope: Verb) -> PathBuf {
+fn log_path_in(target_directory: &Path, scope: &str) -> PathBuf {
     target_directory
         .join("xtask")
         .join("logs")
@@ -118,7 +112,7 @@ mod tests {
     #[test]
     fn log_path_lives_under_the_target_directory() {
         assert_eq!(
-            log_path_in(Path::new("target"), Verb::TEST),
+            log_path_in(Path::new("target"), "test"),
             Path::new("target")
                 .join("xtask")
                 .join("logs")

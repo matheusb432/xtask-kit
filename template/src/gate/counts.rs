@@ -15,7 +15,7 @@ pub(crate) enum Kind {
     Plain,
 }
 
-/// Parses a one-line count summary (e.g. `84 passed`) from `output`, or `None`
+/// Parses a one-line count summary (e.g. `84 ok`) from `output`, or `None`
 /// when the runner emits nothing parseable.
 pub(super) fn summarize(kind: Kind, output: &str) -> Option<String> {
     match kind {
@@ -24,8 +24,8 @@ pub(super) fn summarize(kind: Kind, output: &str) -> Option<String> {
     }
 }
 
-/// Aggregates `test result: ok. N passed; M failed; …` lines across test
-/// binaries into a single `<P> passed[, <F> failed]` summary.
+/// Aggregates `test result: ok. N passed; M failed; ...` lines across test
+/// binaries into a single `<P> ok[, <F> failed]` summary.
 fn cargo_counts(output: &str) -> Option<String> {
     let mut passed = 0u64;
     let mut failed = 0u64;
@@ -43,7 +43,7 @@ fn cargo_counts(output: &str) -> Option<String> {
 }
 
 fn format_counts(passed: u64, failed: u64) -> String {
-    let mut counts = format!("{passed} passed");
+    let mut counts = format!("{passed} ok");
     if failed > 0 {
         let _ = write!(counts, ", {failed} failed");
     }
@@ -79,7 +79,7 @@ test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 running 72 tests
 test result: ok. 72 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
 ";
-        assert_eq!(summarize(Kind::Cargo, output).as_deref(), Some("84 passed"));
+        assert_eq!(summarize(Kind::Cargo, output).as_deref(), Some("84 ok"));
     }
 
     #[test]
@@ -88,7 +88,7 @@ test result: ok. 72 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
             "test result: FAILED. 80 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out\n";
         assert_eq!(
             summarize(Kind::Cargo, output).as_deref(),
-            Some("80 passed, 4 failed")
+            Some("80 ok, 4 failed")
         );
     }
 

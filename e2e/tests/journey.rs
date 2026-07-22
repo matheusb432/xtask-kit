@@ -24,7 +24,7 @@ fn fresh_host_journey_runs_each_verb() -> Result<()> {
         .expect_success()?
         .expect_result("test", "PASS")?;
     ensure!(
-        test_run.stdout.contains("=== TEST SUMMARY ==="),
+        test_run.stdout.contains("## Test Summary"),
         "missing test summary table:\n{}",
         test_run.stdout
     );
@@ -34,6 +34,9 @@ fn fresh_host_journey_runs_each_verb() -> Result<()> {
         "missing captured test log at {}",
         test_log.display()
     );
+    run::just(root, &["test", "--e2e"])?
+        .expect_success()?
+        .expect_result("e2e", "PASS")?;
     run::just(root, &["ship"])?
         .expect_success()?
         .expect_result("ship", "PASS")?;

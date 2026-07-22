@@ -40,6 +40,8 @@ pub(crate) enum Scope {
 
 #[derive(Clone, Copy)]
 pub(crate) struct CargoTestProfile {
+    /// Summary-row label for the unit gate (the module under test).
+    pub(crate) label_unit: &'static str,
     pub(crate) package_e2e: &'static str,
 }
 
@@ -59,89 +61,113 @@ impl std::fmt::Display for Scope {
     }
 }
 
+/// Gate scope of the e2e category; names its summary block and log file.
+const SCOPE_E2E: &str = "e2e";
+
 pub(crate) fn run(scope: Scope, verbose: bool) -> Result<()> {
     let profile = project::TEST;
-    let job = Job::new(test_step(profile, scope, verbose), test_kind(profile));
-    gate::run(Verb::TEST, &[job], verbose)
-}
-
-fn test_kind(profile: TestProfile) -> Kind {
-    if profile.runner_cargo.is_some() {
-        Kind::Cargo
-    } else {
-        Kind::Plain
+    match scope {
+        Scope::Unit => run_unit(profile, verbose),
+        Scope::E2e => run_e2e(profile, verbose),
+        Scope::All => {
+            run_unit(profile, verbose)?;
+            run_e2e(profile, verbose)
+        }
     }
 }
 
-fn test_step(profile: TestProfile, scope: Scope, verbose: bool) -> Step {
+fn run_unit(profile: TestProfile, verbose: bool) -> Result<()> {
+    let (step, kind) = unit_plan(profile, verbose);
+    gate::run(Verb::TEST.as_str(), &[Job::new(step, kind)], verbose)
+}
+
+fn run_e2e(profile: TestProfile, verbose: bool) -> Result<()> {
+    let (step, kind) = e2e_plan(profile, verbose);
+    gate::run(SCOPE_E2E, &[Job::new(step, kind)], verbose)
+}
+
+fn unit_plan(profile: TestProfile, verbose: bool) -> (Step, Kind) {
     let Some(runner) = profile.runner_cargo else {
-        return Step::new(scope.to_string(), "true", std::iter::empty::<&str>());
+        return stub_plan("unit");
     };
-    Step::new(
-        scope.to_string(),
-        "cargo",
-        cargo_arguments(scope, verbose, runner.package_e2e),
+    cargo_plan(
+        runner.label_unit,
+        ["--workspace", "--exclude", runner.package_e2e],
+        verbose,
     )
 }
 
-fn cargo_arguments(scope: Scope, verbose: bool, package_e2e: &'static str) -> Vec<&'static str> {
+fn e2e_plan(profile: TestProfile, verbose: bool) -> (Step, Kind) {
+    let Some(runner) = profile.runner_cargo else {
+        return stub_plan(SCOPE_E2E);
+    };
+    cargo_plan(SCOPE_E2E, ["-p", runner.package_e2e], verbose)
+}
+
+fn cargo_plan(
+    label: &'static str,
+    selection: impl IntoIterator<Item = &'static str>,
+    verbose: bool,
+) -> (Step, Kind) {
     let mut arguments = vec!["test"];
-    match scope {
-        Scope::Unit => arguments.extend(["--workspace", "--exclude", package_e2e]),
-        Scope::E2e => arguments.extend(["-p", package_e2e]),
-        Scope::All => arguments.push("--workspace"),
-    }
+    arguments.extend(selection);
     if verbose {
         arguments.extend(["--", "--nocapture"]);
     }
-    arguments
+    (Step::new(label, "cargo", arguments), Kind::Cargo)
+}
+
+fn stub_plan(label: &'static str) -> (Step, Kind) {
+    (
+        Step::new(label, "true", std::iter::empty::<&str>()),
+        Kind::Plain,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn arguments_of(step: &crate::task::Step) -> Vec<&str> {
+    fn cargo_profile() -> TestProfile {
+        TestProfile {
+            scope_default: Scope::Unit,
+            runner_cargo: Some(CargoTestProfile {
+                label_unit: "suite",
+                package_e2e: "suite-e2e",
+            }),
+        }
+    }
+
+    fn arguments_of(step: &Step) -> Vec<&str> {
         step.arguments().iter().map(String::as_str).collect()
     }
 
     #[test]
-    fn cargo_runner_plans_scope_and_verbosity() {
-        let profile = TestProfile {
-            scope_default: Scope::All,
-            runner_cargo: Some(CargoTestProfile {
-                package_e2e: "suite-e2e",
-            }),
-        };
+    fn unit_plan_excludes_the_e2e_package_and_is_labeled_by_module() {
+        let (step, kind) = unit_plan(cargo_profile(), false);
+        assert_eq!(step.label(), "suite");
         assert_eq!(
-            arguments_of(&test_step(profile, Scope::All, false)),
-            ["test", "--workspace"]
-        );
-        assert_eq!(
-            arguments_of(&test_step(profile, Scope::Unit, false)),
+            arguments_of(&step),
             ["test", "--workspace", "--exclude", "suite-e2e"]
         );
-        assert_eq!(
-            arguments_of(&test_step(profile, Scope::E2e, false)),
-            ["test", "-p", "suite-e2e"]
-        );
-        assert_eq!(
-            arguments_of(&test_step(profile, Scope::E2e, true)),
-            ["test", "-p", "suite-e2e", "--", "--nocapture"]
-        );
-        assert!(matches!(test_kind(profile), Kind::Cargo));
+        assert!(matches!(kind, Kind::Cargo));
     }
 
     #[test]
-    fn steps_are_labeled_by_scope() {
-        let profile = TestProfile {
-            scope_default: Scope::All,
-            runner_cargo: Some(CargoTestProfile {
-                package_e2e: "suite-e2e",
-            }),
-        };
-        assert_eq!(test_step(profile, Scope::Unit, false).label(), "unit");
-        assert_eq!(test_step(profile, Scope::All, false).label(), "all");
+    fn e2e_plan_targets_the_e2e_package() {
+        let (step, kind) = e2e_plan(cargo_profile(), false);
+        assert_eq!(step.label(), "e2e");
+        assert_eq!(arguments_of(&step), ["test", "-p", "suite-e2e"]);
+        assert!(matches!(kind, Kind::Cargo));
+    }
+
+    #[test]
+    fn verbose_plans_disable_test_capture() {
+        let (step, _) = e2e_plan(cargo_profile(), true);
+        assert_eq!(
+            arguments_of(&step),
+            ["test", "-p", "suite-e2e", "--", "--nocapture"]
+        );
     }
 
     #[test]
@@ -150,9 +176,11 @@ mod tests {
             scope_default: Scope::Unit,
             runner_cargo: None,
         };
-        let step = test_step(profile, Scope::E2e, true);
+        let (step, kind) = unit_plan(profile, false);
         assert_eq!(step.program(), "true");
         assert!(step.arguments().is_empty());
-        assert!(matches!(test_kind(profile), Kind::Plain));
+        assert!(matches!(kind, Kind::Plain));
+        let (step, _) = e2e_plan(profile, true);
+        assert_eq!(step.program(), "true");
     }
 }
