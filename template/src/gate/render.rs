@@ -14,7 +14,7 @@ pub(super) struct Outcome {
 }
 
 /// Renders the `## <Scope> Summary` block: one row per step. `color` gates
-/// ANSI on the Ok/Fail cell.
+/// ANSI on the Pass/Fail cell.
 pub(super) fn summary_table(scope: &str, outcomes: &[Outcome], color: bool) -> String {
     let label_width = outcomes
         .iter()
@@ -25,8 +25,7 @@ pub(super) fn summary_table(scope: &str, outcomes: &[Outcome], color: bool) -> S
 
     let mut table = format!("## {} Summary\n", title_case(scope));
     for outcome in outcomes {
-        let verdict = verdict_word(outcome.passed);
-        let status = paint(&format!("{verdict:<4}"), outcome.passed, color);
+        let status = paint(verdict_word(outcome.passed), outcome.passed, color);
         let summary = outcome.summary.as_deref().unwrap_or("");
         let _ = writeln!(
             table,
@@ -64,7 +63,7 @@ fn status_word(passed: bool) -> &'static str {
 }
 
 fn verdict_word(passed: bool) -> &'static str {
-    if passed { "Ok" } else { "Fail" }
+    if passed { "Pass" } else { "Fail" }
 }
 
 /// Wraps a status word in green (pass) or red (fail) ANSI, or returns it plain
@@ -97,7 +96,7 @@ mod tests {
 
     fn passing_pair() -> Vec<Outcome> {
         vec![
-            outcome("xtask", true, Some("84 ok"), 3.2),
+            outcome("xtask", true, Some("84 pass"), 3.2),
             outcome("docs", true, None, 8.5),
         ]
     }
@@ -108,7 +107,7 @@ mod tests {
         assert!(table.starts_with("## Test Summary\n"));
         assert!(table.contains("xtask"));
         assert!(table.contains("docs"));
-        assert!(table.contains("84 ok"));
+        assert!(table.contains("84 pass"));
         assert!(!table.contains("wall"));
     }
 
@@ -116,20 +115,20 @@ mod tests {
     fn no_ansi_when_color_disabled() {
         let table = summary_table("test", &passing_pair(), false);
         assert!(!table.contains('\x1b'));
-        assert!(table.contains("Ok"));
+        assert!(table.contains("Pass"));
     }
 
     #[test]
-    fn ansi_green_ok_when_color_enabled() {
+    fn ansi_green_pass_when_color_enabled() {
         let table = summary_table("test", &passing_pair(), true);
-        assert!(table.contains("\x1b[32mOk"));
+        assert!(table.contains("\x1b[32mPass\x1b[0m"));
     }
 
     #[test]
     fn failing_row_renders_red_when_color_enabled() {
         let outcomes = [outcome("xtask", false, None, 1.0)];
         let table = summary_table("test", &outcomes, true);
-        assert!(table.contains("\x1b[31mFail"));
+        assert!(table.contains("\x1b[31mFail\x1b[0m"));
     }
 
     #[test]
