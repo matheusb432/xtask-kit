@@ -87,8 +87,8 @@ fn test_step(profile: TestProfile, scope: Scope, verbose: bool) -> Step {
 fn cargo_arguments(scope: Scope, verbose: bool, package_e2e: &'static str) -> Vec<&'static str> {
     let mut arguments = vec!["test"];
     match scope {
-        Scope::Unit => arguments.extend(["--workspace", "--lib", "--bins"]),
-        Scope::E2e => arguments.extend(["-p", package_e2e, "--tests"]),
+        Scope::Unit => arguments.extend(["--workspace", "--exclude", package_e2e]),
+        Scope::E2e => arguments.extend(["-p", package_e2e]),
         Scope::All => arguments.push("--workspace"),
     }
     if verbose {
@@ -119,15 +119,15 @@ mod tests {
         );
         assert_eq!(
             arguments_of(&test_step(profile, Scope::Unit, false)),
-            ["test", "--workspace", "--lib", "--bins"]
+            ["test", "--workspace", "--exclude", "suite-e2e"]
         );
         assert_eq!(
             arguments_of(&test_step(profile, Scope::E2e, false)),
-            ["test", "-p", "suite-e2e", "--tests"]
+            ["test", "-p", "suite-e2e"]
         );
         assert_eq!(
             arguments_of(&test_step(profile, Scope::E2e, true)),
-            ["test", "-p", "suite-e2e", "--tests", "--", "--nocapture"]
+            ["test", "-p", "suite-e2e", "--", "--nocapture"]
         );
         assert!(matches!(test_kind(profile), Kind::Cargo));
     }
