@@ -30,7 +30,7 @@ impl FormatMode {
 
 const NIGHTLY_FILE: &str = ".rustfmt-nightly";
 
-const MDFORMAT_FILE: &str = ".mdformat.toml";
+const RUMDL_FILE: &str = ".rumdl.toml";
 const MARKDOWN_NAMES_EXCLUDED: &[&str] = &["AGENTS.md", "development tooling.md", "README.md"];
 const SOURCE_DIRECTORY_EXTRA: &str = "template";
 const SOURCE_PATTERNS_EXTRA: &[&str] = &["template/**/*.rs"];
@@ -63,7 +63,7 @@ fn format_steps(mode: FormatMode) -> Result<Vec<task::Step>> {
         &source_files_extra(SOURCE_DIRECTORY_EXTRA, SOURCE_PATTERNS_EXTRA)?,
         mode,
     ));
-    if Path::new(MDFORMAT_FILE).is_file() {
+    if Path::new(RUMDL_FILE).is_file() {
         steps.extend(markdown::format_step(
             &markdown_files(MARKDOWN_NAMES_EXCLUDED)?,
             mode,

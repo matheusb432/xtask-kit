@@ -1,23 +1,14 @@
-//! Markdown formatting plans.
+//! rumdl command planning for repositories with `.rumdl.toml`.
 
 use super::FormatMode;
 use crate::task::Step;
-
-const PLUGINS: &[&str] = &[
-    "mdformat-gfm",
-    "mdformat-gfm-alerts",
-    "mdformat-wikilink",
-    "mdformat-frontmatter",
-];
 
 pub(super) fn format_step(files: &[String], mode: FormatMode) -> Option<Step> {
     if files.is_empty() {
         return None;
     }
     Some(
-        Step::new("mdformat", "uvx", ["--python", "3.13"])
-            .with_arguments(PLUGINS.iter().flat_map(|plugin| ["--with", *plugin]))
-            .with_arguments(["mdformat"])
+        Step::new("rumdl", "rumdl", ["fmt"])
             .with_arguments(mode.check_argument())
             .with_arguments(files.iter().cloned()),
     )
@@ -32,48 +23,16 @@ mod tests {
     }
 
     #[test]
-    fn markdown_arguments_match_mode() {
+    fn markdown_step_carries_files_and_check_flag() {
         let files = vec!["a.md".to_string(), "docs/b.md".to_string()];
         let write = format_step(&files, FormatMode::Write).unwrap();
-        assert_eq!(write.program(), "uvx");
-        assert_eq!(
-            argument_values(&write),
-            [
-                "--python",
-                "3.13",
-                "--with",
-                "mdformat-gfm",
-                "--with",
-                "mdformat-gfm-alerts",
-                "--with",
-                "mdformat-wikilink",
-                "--with",
-                "mdformat-frontmatter",
-                "mdformat",
-                "a.md",
-                "docs/b.md",
-            ]
-        );
+        assert_eq!(write.program(), "rumdl");
+        assert_eq!(argument_values(&write), ["fmt", "a.md", "docs/b.md",]);
 
         let check = format_step(&files, FormatMode::Check).unwrap();
         assert_eq!(
             argument_values(&check),
-            [
-                "--python",
-                "3.13",
-                "--with",
-                "mdformat-gfm",
-                "--with",
-                "mdformat-gfm-alerts",
-                "--with",
-                "mdformat-wikilink",
-                "--with",
-                "mdformat-frontmatter",
-                "mdformat",
-                "--check",
-                "a.md",
-                "docs/b.md",
-            ]
+            ["fmt", "--check", "a.md", "docs/b.md",]
         );
     }
 

@@ -9,7 +9,7 @@
 - `src/main.rs` — parse argv, dispatch one verb, map errors to a non-zero exit.
 - `src/cli.rs` — the clap verb surface.
 - `src/verbs/` — one module per verb; each owns its flags and handler.
-  - `fmt/` — the `fmt` / `fmt-check` / `fix` implementation: command-plan adapters for rustfmt, clippy, and mdformat.
+  - `fmt/` — the `fmt` / `fmt-check` / `fix` implementation: command-plan adapters for rustfmt, clippy, and rumdl.
 - `src/task.rs` — labeled command steps, the runner port, and run/check orchestration.
 - `src/process.rs` — child-process helpers and the `RESULT scope=… status=…` contract.
 - `src/gate.rs` — captured runs: full output to a log file, summary table, extended `RESULT` line.
