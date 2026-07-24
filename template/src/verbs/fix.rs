@@ -11,7 +11,7 @@ use crate::{
 };
 
 #[derive(Args)]
-pub(crate) struct Arguments {
+pub(crate) struct FixArguments {
     /// Extra arguments for `cargo clippy --fix`.
     #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
     pub(crate) arguments_extra: Vec<String>,

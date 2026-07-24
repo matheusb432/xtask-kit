@@ -4,9 +4,7 @@ use clap::{Parser, Subcommand};
 
 use crate::{
     verb::Verb,
-    verbs::{
-        fix::Arguments as FixArguments, ship::ShipArguments, test::TestArguments, up::UpArguments,
-    },
+    verbs::{fix::FixArguments, ship::ShipArguments, test::TestArguments, up::UpArguments},
 };
 
 #[derive(Parser)]
