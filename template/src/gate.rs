@@ -3,6 +3,7 @@
 
 mod capture;
 mod counts;
+mod progress;
 mod render;
 
 use std::{
@@ -41,10 +42,12 @@ pub(crate) fn run(scope: &str, jobs: &[Job], verbose: bool) -> Result<()> {
             .with_context(|| format!("creating {}", parent.display()))?;
     }
 
+    let progress = progress::RunProgress::start(scope, jobs.len(), verbose);
     let mut log_content = String::new();
     let mut outcomes = Vec::with_capacity(jobs.len());
     let mut failures = Vec::new();
     for job in jobs {
+        let _job_progress = progress.job();
         let execution = capture::run_step(&job.step, verbose)?;
         let _ = writeln!(log_content, "=== step: {} ===", job.step.label());
         log_content.push_str(&execution.output);
@@ -60,6 +63,8 @@ pub(crate) fn run(scope: &str, jobs: &[Job], verbose: bool) -> Result<()> {
     }
 
     std::fs::write(&log, &log_content).with_context(|| format!("writing {}", log.display()))?;
+    let passed = failures.is_empty();
+    progress.finish(passed);
 
     let color = std::io::stdout().is_terminal();
     print!("{}", render::summary_table(scope, &outcomes, color));
@@ -71,7 +76,7 @@ pub(crate) fn run(scope: &str, jobs: &[Job], verbose: bool) -> Result<()> {
         render::result_line(scope, &outcomes, &log.display().to_string())
     );
 
-    if failures.is_empty() {
+    if passed {
         Ok(())
     } else {
         bail!("{scope} failed (full output: {})", log.display());
