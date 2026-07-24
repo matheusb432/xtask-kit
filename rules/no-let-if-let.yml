@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+
+id: no-let-if-let
+language: rust
+severity: error
+message: "use match for let-if-let initializers"
+rule:
+  kind: let_declaration
+  pattern: |
+    let $$$PAT = if let Some($VAR) = $$$EXPR {
+        $$$THEN
+    } else {
+        $$$ELSE
+    };
+fix: |
+  let $$$PAT = match $$$EXPR {
+      Some($VAR) => { $$$THEN }
+      None => { $$$ELSE }
+  };

@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+
+id: no-if-matches-chain
+language: rust
+severity: error
+message: "use match for chained matches! conditions"
+rule:
+  matches: if-matches
+  not:
+    inside:
+      kind: else_clause
+  has:
+    kind: else_clause
+    has:
+      matches: if-matches
+utils:
+  if-matches:
+    kind: if_expression
+    has:
+      field: condition
+      pattern: "matches!"

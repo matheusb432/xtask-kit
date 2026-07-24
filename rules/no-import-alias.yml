@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+
+id: no-import-alias
+language: rust
+severity: error
+message: "import aliases are not allowed"
+rule:
+  all:
+    - kind: use_as_clause
+    - not:
+        has:
+          field: alias
+          regex: "^_$"

@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ast-grep/ast-grep/main/schemas/rust_rule.json
+
+id: no-empty-if-branch
+language: rust
+severity: error
+message: "empty if/else branch"
+rule:
+  kind: if_expression
+  has:
+    kind: block
+    pattern: "{}"
