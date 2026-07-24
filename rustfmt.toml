@@ -1,3 +1,6 @@
+# Synced by `repository automation repos sync-rustfmt`.
+# Format with the pinned nightly: `cargo +"$(cat .rustfmt-nightly)" fmt`.
+# Stable cargo fmt ignores the unstable options below.
 edition = "2024"
 style_edition = "2024"
 newline_style = "Unix"
