@@ -37,6 +37,25 @@ fn fresh_host_journey_runs_each_verb() -> Result<()> {
     run::just(root, &["test", "--e2e"])?
         .expect_success()?
         .expect_result("e2e", "PASS")?;
+    let all_run = run::just(root, &["test", "--all"])?
+        .expect_success()?
+        .expect_result("all", "PASS")?;
+    ensure!(
+        all_run.stdout.contains("## All Summary"),
+        "missing all summary table:\n{}",
+        all_run.stdout
+    );
+    ensure!(
+        all_run.stdout.matches("RESULT scope=").count() == 1,
+        "expected one result line:\n{}",
+        all_run.stdout
+    );
+    let all_log = root.join("target/xtask/logs/all.log");
+    ensure!(
+        all_log.is_file(),
+        "missing captured all log at {}",
+        all_log.display()
+    );
     run::just(root, &["ship"])?
         .expect_success()?
         .expect_result("ship", "PASS")?;

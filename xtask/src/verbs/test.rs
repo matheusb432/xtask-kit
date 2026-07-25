@@ -63,27 +63,27 @@ impl std::fmt::Display for Scope {
 
 /// Gate scope of the e2e category; names its summary block and log file.
 const SCOPE_E2E: &str = "e2e";
+const SCOPE_ALL: &str = "all";
 
 pub(crate) fn run(scope: Scope, verbose: bool) -> Result<()> {
     let profile = project::TEST;
+    let (gate_scope, plans) = plans(scope, profile, verbose);
+    let jobs = plans
+        .into_iter()
+        .map(|(step, kind)| Job::new(step, kind))
+        .collect::<Vec<_>>();
+    gate::run(gate_scope, &jobs, verbose)
+}
+
+fn plans(scope: Scope, profile: TestProfile, verbose: bool) -> (&'static str, Vec<(Step, Kind)>) {
     match scope {
-        Scope::Unit => run_unit(profile, verbose),
-        Scope::E2e => run_e2e(profile, verbose),
-        Scope::All => {
-            run_unit(profile, verbose)?;
-            run_e2e(profile, verbose)
-        }
+        Scope::Unit => (Verb::TEST.as_str(), vec![unit_plan(profile, verbose)]),
+        Scope::E2e => (SCOPE_E2E, vec![e2e_plan(profile, verbose)]),
+        Scope::All => (
+            SCOPE_ALL,
+            vec![unit_plan(profile, verbose), e2e_plan(profile, verbose)],
+        ),
     }
-}
-
-fn run_unit(profile: TestProfile, verbose: bool) -> Result<()> {
-    let (step, kind) = unit_plan(profile, verbose);
-    gate::run(Verb::TEST.as_str(), &[Job::new(step, kind)], verbose)
-}
-
-fn run_e2e(profile: TestProfile, verbose: bool) -> Result<()> {
-    let (step, kind) = e2e_plan(profile, verbose);
-    gate::run(SCOPE_E2E, &[Job::new(step, kind)], verbose)
 }
 
 fn unit_plan(profile: TestProfile, verbose: bool) -> (Step, Kind) {
@@ -159,6 +159,18 @@ mod tests {
         assert_eq!(step.label(), "e2e");
         assert_eq!(arguments_of(&step), ["test", "-p", "suite-e2e"]);
         assert!(matches!(kind, Kind::Cargo));
+    }
+
+    #[test]
+    fn all_scope_uses_one_ordered_plan() {
+        let (scope, plans) = plans(Scope::All, cargo_profile(), false);
+        let labels = plans
+            .iter()
+            .map(|(step, _)| step.label())
+            .collect::<Vec<_>>();
+
+        assert_eq!(scope, "all");
+        assert_eq!(labels, ["suite", "e2e"]);
     }
 
     #[test]
