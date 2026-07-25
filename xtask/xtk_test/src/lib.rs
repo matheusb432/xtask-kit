@@ -2,6 +2,11 @@
     dead_code,
     reason = "The private execution module has only test callers."
 )]
+mod artifact_paths;
+#[allow(
+    dead_code,
+    reason = "The private execution module has only test callers."
+)]
 mod capture;
 mod definition;
 #[allow(

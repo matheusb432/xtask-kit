@@ -9,15 +9,19 @@ use std::{
 };
 
 use crate::{
-    Error, Run, Test, capture,
+    Error, Run, Test,
+    artifact_paths::ArtifactPaths,
+    capture,
     report::{self, CompletedRun, CompletedTest, Status},
 };
 
 const RECEIVE_POLL_INTERVAL: Duration = Duration::from_millis(250);
 
 pub(super) fn execute(run: &Run, completed: impl Fn(usize)) -> Result<CompletedRun, Error> {
-    let logs_path = run.artifacts_path.join("logs/tests");
+    let artifact_paths = ArtifactPaths::from_run(run)?;
+    let logs_path = artifact_paths.logs_path();
     fs::create_dir_all(&logs_path).map_err(|error| Error::io("create", &logs_path, error))?;
+    let artifact_paths_ref = &artifact_paths;
 
     let (outcomes, collection_error) = thread::scope(|scope| {
         let (sender, receiver) = mpsc::sync_channel(run.tests.len());
@@ -25,11 +29,12 @@ pub(super) fn execute(run: &Run, completed: impl Fn(usize)) -> Result<CompletedR
         for (index, test) in run.tests.iter().enumerate() {
             let sender = sender.clone();
             let log_path = log_path(&logs_path, &test.label);
+            let artifact_paths = artifact_paths_ref;
             workers.push((
                 index,
                 scope.spawn(move || {
                     let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
-                        execute_worker(run, test, &log_path)
+                        execute_worker(run, test, artifact_paths, &log_path)
                     }))
                     .unwrap_or_else(|_| worker_panic(test, log_path));
                     let _ = sender.send((index, outcome));
@@ -92,10 +97,15 @@ pub(super) fn execute(run: &Run, completed: impl Fn(usize)) -> Result<CompletedR
         }
     }
 
-    report::complete(run, tests)
+    report::complete(run, &artifact_paths, tests)
 }
 
-fn execute_worker(run: &Run, test: &Test, log_path: &Path) -> WorkerOutcome {
+fn execute_worker(
+    run: &Run,
+    test: &Test,
+    artifact_paths: &ArtifactPaths,
+    log_path: &Path,
+) -> WorkerOutcome {
     let log_file = match File::create(log_path) {
         Ok(log_file) => log_file,
         Err(error) => return WorkerOutcome::RunnerError(Error::io("create", log_path, error)),
@@ -104,6 +114,7 @@ fn execute_worker(run: &Run, test: &Test, log_path: &Path) -> WorkerOutcome {
     WorkerOutcome::Completed(capture::capture(
         run,
         test,
+        artifact_paths.evidence_path(),
         log_file,
         log_path.to_path_buf(),
     ))
@@ -142,11 +153,12 @@ mod tests {
         ffi::OsStr,
         fs,
         path::{Path, PathBuf},
-        process, thread,
+        process::{self, Command},
+        thread,
         time::{Duration, Instant},
     };
 
-    use tempfile::TempDir;
+    use tempfile::{Builder, TempDir};
 
     use super::execute;
     use crate::{Run, TEST_EVIDENCES_OUTPUT_PATH_ENV, Test};
@@ -154,6 +166,7 @@ mod tests {
     const HELPER_BEHAVIOR_ENV: &str = "XTK_TEST_HELPER_BEHAVIOR";
     const HELPER_LABEL_ENV: &str = "XTK_TEST_HELPER_LABEL";
     const HELPER_PEER_LABEL_ENV: &str = "XTK_TEST_HELPER_PEER_LABEL";
+    const HELPER_PID_PATH_ENV: &str = "XTK_TEST_HELPER_PID_PATH";
     const HELPER_READY_DIR_ENV: &str = "XTK_TEST_HELPER_READY_DIR";
 
     #[test]
@@ -234,6 +247,73 @@ mod tests {
     }
 
     #[test]
+    fn timeout_terminates_descendant_that_retains_pipes() {
+        let temp = TempDir::new().unwrap();
+        let artifact_root = temp.path().join(".artifacts");
+        let descendant_pid_path = temp.path().join("descendant.pid");
+        let run = Run::new(
+            "descendant",
+            [helper_test("descendant", "spawn-descendant")
+                .env(HELPER_PID_PATH_ENV, descendant_pid_path.as_os_str())
+                .timeout(Duration::from_millis(100))],
+        )
+        .artifacts_path(&artifact_root);
+
+        let started = Instant::now();
+        let completed = execute(&run, |_| {}).unwrap();
+        let elapsed = started.elapsed();
+        let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
+        let log = fs::read_to_string(artifact_root.join("logs/tests/descendant.log")).unwrap();
+
+        assert!(descendant_pid_path.is_file());
+        assert!(elapsed < Duration::from_secs(5));
+        assert_eq!(report["status"], "fail");
+        assert_eq!(report["tests"][0]["status"], "fail");
+        assert!(log.contains("timed out"));
+    }
+
+    #[test]
+    fn resolves_evidence_and_log_paths_from_the_runner_directory() {
+        let runner_path = env::current_dir().unwrap();
+        let temp = Builder::new()
+            .prefix("xtk-test-")
+            .tempdir_in(&runner_path)
+            .unwrap();
+        let temp_name = temp.path().file_name().unwrap().to_os_string();
+        let artifact_root = temp.path().join(".artifacts");
+        let evidence_relative_path = PathBuf::from(&temp_name).join("evidence");
+        let evidence_path = runner_path.join(&evidence_relative_path);
+        let worker_path = temp.path().join("worker");
+        fs::create_dir_all(&worker_path).unwrap();
+
+        let run = Run::new(
+            "evidence",
+            [helper_test("evidence", "evidence")
+                .accepts_evidences()
+                .current_dir(&worker_path)],
+        )
+        .artifacts_path(&artifact_root)
+        .evidences_output_path(Some(evidence_relative_path));
+
+        let completed = execute(&run, |_| {}).unwrap();
+        let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
+        let log = fs::read_to_string(artifact_root.join("logs/tests/evidence.log")).unwrap();
+
+        assert!(log.contains(&format!("evidence={}", evidence_path.display())));
+        assert_eq!(
+            fs::read(evidence_path.join("report.json")).unwrap(),
+            completed.json
+        );
+        assert_eq!(
+            report["tests"][0]["log"],
+            format!(
+                "{}/.artifacts/logs/tests/evidence.log",
+                temp_name.to_string_lossy()
+            )
+        );
+    }
+
+    #[test]
     fn worker_entrypoint() {
         let Some(behavior) = env::var_os(HELPER_BEHAVIOR_ENV) else {
             return;
@@ -243,7 +323,8 @@ mod tests {
             "ready" => ready_worker(),
             "failure" => process::exit(1),
             "evidence" => print_evidence_path(),
-            "sleep" => thread::sleep(Duration::from_secs(10)),
+            "sleep" => sleep_worker(),
+            "spawn-descendant" => spawn_descendant_worker(),
             other => panic!("unknown helper behavior: {other}"),
         }
     }
@@ -274,6 +355,33 @@ mod tests {
         }
 
         print_evidence_path();
+    }
+
+    #[allow(
+        clippy::zombie_processes,
+        reason = "The test needs the leader to leave its descendant running."
+    )]
+    fn spawn_descendant_worker() {
+        let descendant_pid_path = PathBuf::from(env::var_os(HELPER_PID_PATH_ENV).unwrap());
+        let _descendant = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "engine::tests::worker_entrypoint", "--nocapture"])
+            .env(HELPER_BEHAVIOR_ENV, "sleep")
+            .env(HELPER_PID_PATH_ENV, &descendant_pid_path)
+            .spawn()
+            .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !descendant_pid_path.is_file() {
+            assert!(Instant::now() < deadline, "descendant did not start");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn sleep_worker() {
+        if let Some(descendant_pid_path) = env::var_os(HELPER_PID_PATH_ENV) {
+            fs::write(descendant_pid_path, process::id().to_string()).unwrap();
+        }
+        thread::sleep(Duration::from_secs(10));
     }
 
     fn print_evidence_path() {

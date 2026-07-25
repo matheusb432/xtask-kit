@@ -1,12 +1,8 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{fs, path::PathBuf, time::Duration};
 
 use serde::Serialize;
 
-use crate::{Error, Run};
+use crate::{Error, Run, artifact_paths::ArtifactPaths};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -46,27 +42,34 @@ struct TestReport {
     log: String,
 }
 
-pub(super) fn complete(run: &Run, tests: Vec<CompletedTest>) -> Result<CompletedRun, Error> {
+pub(super) fn complete(
+    run: &Run,
+    artifact_paths: &ArtifactPaths,
+    tests: Vec<CompletedTest>,
+) -> Result<CompletedRun, Error> {
     let status = overall_status(&tests);
-    let report = Report {
-        scope: run.scope.clone(),
-        status,
-        tests: tests
-            .iter()
-            .map(|test| TestReport {
+    let report_tests = tests
+        .iter()
+        .map(|test| {
+            Ok(TestReport {
                 name: test.label.clone(),
                 status: test.status,
                 summary: test.summary.clone(),
                 elapsed_ms: elapsed_ms(test.elapsed),
-                log: display_path(&test.log_path),
+                log: artifact_paths.report_log_path(&test.log_path)?,
             })
-            .collect(),
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let report = Report {
+        scope: run.scope.clone(),
+        status,
+        tests: report_tests,
     };
     let mut json = serde_json::to_vec_pretty(&report)
         .map_err(|error| Error::runner(format!("serialize test report: {error}")))?;
     json.push(b'\n');
 
-    if let Some(evidence_path) = &run.evidences_output_path {
+    if let Some(evidence_path) = artifact_paths.evidence_path() {
         fs::create_dir_all(evidence_path)
             .map_err(|error| Error::io("create", evidence_path, error))?;
         let report_path = evidence_path.join("report.json");
@@ -90,8 +93,4 @@ fn overall_status(tests: &[CompletedTest]) -> Status {
 
 fn elapsed_ms(elapsed: Duration) -> u64 {
     u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
-}
-
-fn display_path(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
 }

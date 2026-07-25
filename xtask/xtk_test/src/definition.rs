@@ -190,7 +190,7 @@ fn validate_tests(tests: &[Test]) -> Result<(), Error> {
         if !valid_label(&test.label) {
             return Err(Error::configuration("test labels must be path safe"));
         }
-        if !labels.insert(&test.label) {
+        if !labels.insert(test.label.to_ascii_lowercase()) {
             return Err(Error::configuration("test labels must be unique"));
         }
     }
@@ -202,6 +202,35 @@ fn valid_label(label: &str) -> bool {
         && label
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        && !windows_device_label(label)
+}
+
+fn windows_device_label(label: &str) -> bool {
+    matches!(
+        label.to_ascii_uppercase().as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
 }
 
 #[cfg(test)]
@@ -224,6 +253,20 @@ mod tests {
         assert!(
             validate_tests(&[Test::new("unit", "cargo"), Test::new("unit", "cargo"),]).is_err()
         );
+    }
+
+    #[test]
+    fn rejects_ascii_case_insensitive_duplicate_labels() {
+        assert!(validate_tests(&[Test::new("unit", "cargo"), Test::new("UNIT", "cargo")]).is_err());
+    }
+
+    #[test]
+    fn rejects_windows_device_labels() {
+        for label in ["CON", "prn", "AUX", "nul", "COM1", "com9", "LPT1", "lpt9"] {
+            assert!(validate_tests(&[Test::new(label, "cargo")]).is_err());
+        }
+        assert!(validate_tests(&[Test::new("COM0", "cargo")]).is_ok());
+        assert!(validate_tests(&[Test::new("LPT10", "cargo")]).is_ok());
     }
 
     #[test]

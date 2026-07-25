@@ -4,9 +4,9 @@ use std::{
     fs::File,
     io::{self, Read, Write},
     panic::{self, AssertUnwindSafe},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, ExitStatus, Stdio},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -22,13 +22,19 @@ const CAPTURE_BYTES_MAX: usize = 1024 * 1024;
 const CHILD_POLL_INTERVAL: Duration = Duration::from_millis(20);
 const READ_BUFFER_BYTES: usize = 8 * 1024;
 
-pub(super) fn capture(run: &Run, test: &Test, log_file: File, log_path: PathBuf) -> CompletedTest {
+pub(super) fn capture(
+    run: &Run,
+    test: &Test,
+    evidence_path: Option<&Path>,
+    log_file: File,
+    log_path: PathBuf,
+) -> CompletedTest {
     let started = Instant::now();
     let sink = Arc::new(Mutex::new(CaptureSink::new(
         log_file,
         run.verbose && !run.json,
     )));
-    let mut command = command(run, test);
+    let mut command = command(run, test, evidence_path);
     let mut child = match command.group_spawn() {
         Ok(child) => child,
         Err(error) => {
@@ -48,11 +54,23 @@ pub(super) fn capture(run: &Run, test: &Test, log_file: File, log_path: PathBuf)
     };
 
     let (wait_result, stdout_result, stderr_result) = thread::scope(|scope| {
+        let (reader_sender, reader_receiver) = mpsc::sync_channel(2);
         let stdout_sink = Arc::clone(&sink);
         let stderr_sink = Arc::clone(&sink);
-        let stdout_reader = scope.spawn(move || read_stream(stdout, &stdout_sink));
-        let stderr_reader = scope.spawn(move || read_stream(stderr, &stderr_sink));
-        let wait_result = wait_for_child(&mut child, test.timeout);
+        let stdout_sender = reader_sender.clone();
+        let stderr_sender = reader_sender.clone();
+        let stdout_reader = scope.spawn(move || {
+            let result = read_stream(stdout, &stdout_sink);
+            let _ = stdout_sender.send(());
+            result
+        });
+        let stderr_reader = scope.spawn(move || {
+            let result = read_stream(stderr, &stderr_sink);
+            let _ = stderr_sender.send(());
+            result
+        });
+        drop(reader_sender);
+        let wait_result = wait_for_lifecycle(&mut child, test.timeout, &reader_receiver);
         let stdout_result = reader_result(stdout_reader.join(), "stdout");
         let stderr_result = reader_result(stderr_reader.join(), "stderr");
 
@@ -120,7 +138,7 @@ pub(super) fn capture(run: &Run, test: &Test, log_file: File, log_path: PathBuf)
     }
 }
 
-fn command(run: &Run, test: &Test) -> Command {
+fn command(run: &Run, test: &Test, evidence_path: Option<&Path>) -> Command {
     let mut command = Command::new(&test.program);
     command.args(&test.arguments);
     if run.verbose {
@@ -136,7 +154,7 @@ fn command(run: &Run, test: &Test) -> Command {
     }
     command.env_remove(TEST_EVIDENCES_OUTPUT_PATH_ENV);
     if test.accepts_evidences
-        && let Some(evidence_path) = &run.evidences_output_path
+        && let Some(evidence_path) = evidence_path
     {
         command.env(TEST_EVIDENCES_OUTPUT_PATH_ENV, evidence_path);
     }
@@ -168,36 +186,82 @@ fn failed_test(
     }
 }
 
-fn wait_for_child(child: &mut GroupChild, timeout: Duration) -> WaitResult {
-    let Some(deadline) = Instant::now().checked_add(timeout) else {
+fn wait_for_lifecycle(
+    child: &mut GroupChild,
+    timeout: Duration,
+    reader_receiver: &mpsc::Receiver<()>,
+) -> WaitResult {
+    let started = Instant::now();
+    let Some(deadline) = started.checked_add(timeout) else {
         return terminate_after_failure(
             child,
+            reader_receiver,
+            0,
             "test timeout exceeds the supported clock range".into(),
         );
     };
+    let mut child_exit_status = None;
+    let mut poll_count = 0;
+    let poll_count_max = poll_count_max(timeout);
+    let mut reader_count = 0;
+    let mut next_poll_at = started;
 
-    for _ in 0..poll_count_max(timeout) {
-        match child.try_wait() {
-            Ok(Some(exit_status)) => return WaitResult::Exited(exit_status),
-            Ok(None) => {}
-            Err(error) => {
+    loop {
+        let now = Instant::now();
+        if child_exit_status.is_none() && poll_count < poll_count_max && now >= next_poll_at {
+            match child.try_wait() {
+                Ok(Some(exit_status)) => child_exit_status = Some(exit_status),
+                Ok(None) => {}
+                Err(error) => {
+                    return terminate_after_failure(
+                        child,
+                        reader_receiver,
+                        reader_count,
+                        format!("failed to poll test process: {error}"),
+                    );
+                }
+            }
+            poll_count += 1;
+            next_poll_at = now.checked_add(CHILD_POLL_INTERVAL).unwrap_or(deadline);
+        }
+
+        if let Some(exit_status) = child_exit_status
+            && reader_count == 2
+        {
+            return WaitResult::Exited(exit_status);
+        }
+
+        let now = Instant::now();
+        if now >= deadline {
+            return terminate_after_timeout(child, reader_receiver, reader_count);
+        }
+
+        let wake_at = if child_exit_status.is_none() && poll_count < poll_count_max {
+            next_poll_at.min(deadline)
+        } else {
+            deadline
+        };
+        let wait = wake_at.saturating_duration_since(now);
+        if wait.is_zero() {
+            continue;
+        }
+        if reader_count == 2 {
+            thread::sleep(wait.min(CHILD_POLL_INTERVAL));
+            continue;
+        }
+
+        match reader_receiver.recv_timeout(wait) {
+            Ok(()) => reader_count += 1,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
                 return terminate_after_failure(
                     child,
-                    format!("failed to poll test process: {error}"),
+                    reader_receiver,
+                    reader_count,
+                    "test output readers disconnected".into(),
                 );
             }
         }
-
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            break;
-        }
-        thread::sleep(remaining.min(CHILD_POLL_INTERVAL));
-    }
-
-    match terminate_group(child) {
-        Ok(()) => WaitResult::TimedOut,
-        Err(error) => WaitResult::Failed(format!("test process timed out; {error}")),
     }
 }
 
@@ -208,23 +272,77 @@ fn poll_count_max(timeout: Duration) -> u128 {
         .saturating_add(1)
 }
 
-fn terminate_after_failure(child: &mut GroupChild, reason: String) -> WaitResult {
-    match terminate_group(child) {
+fn terminate_after_timeout(
+    child: &mut GroupChild,
+    reader_receiver: &mpsc::Receiver<()>,
+    reader_count: usize,
+) -> WaitResult {
+    match terminate_and_wait_for_readers(child, reader_receiver, reader_count) {
+        Ok(()) => WaitResult::TimedOut,
+        Err(error) => WaitResult::Failed(format!("test process timed out; {error}")),
+    }
+}
+
+fn terminate_after_failure(
+    child: &mut GroupChild,
+    reader_receiver: &mpsc::Receiver<()>,
+    reader_count: usize,
+    reason: String,
+) -> WaitResult {
+    match terminate_and_wait_for_readers(child, reader_receiver, reader_count) {
         Ok(()) => WaitResult::Failed(reason),
         Err(error) => WaitResult::Failed(format!("{reason}; {error}")),
     }
 }
 
-fn terminate_group(child: &mut GroupChild) -> Result<(), String> {
-    match child.kill() {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::InvalidInput => {}
-        Err(error) => return Err(format!("failed to terminate test process group: {error}")),
+fn terminate_and_wait_for_readers(
+    child: &mut GroupChild,
+    reader_receiver: &mpsc::Receiver<()>,
+    reader_count: usize,
+) -> Result<(), String> {
+    let termination = terminate_group(child);
+    let readers = wait_for_readers(reader_receiver, reader_count);
+
+    match (termination, readers) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+        (Err(termination), Err(readers)) => Err(format!("{termination}; {readers}")),
     }
-    child
+}
+
+fn terminate_group(child: &mut GroupChild) -> Result<(), String> {
+    let kill_error = match child.kill() {
+        Ok(()) => None,
+        Err(error) if error.kind() == io::ErrorKind::InvalidInput => None,
+        Err(error) => Some(format!("failed to terminate test process group: {error}")),
+    };
+    let wait_error = child
         .wait()
         .map(drop)
-        .map_err(|error| format!("failed to wait for test process group: {error}"))
+        .err()
+        .map(|error| format!("failed to wait for test process group: {error}"));
+
+    match (kill_error, wait_error) {
+        (None, None) => Ok(()),
+        (Some(error), None) | (None, Some(error)) => Err(error),
+        (Some(kill), Some(wait)) => Err(format!("{kill}; {wait}")),
+    }
+}
+
+fn wait_for_readers(
+    reader_receiver: &mpsc::Receiver<()>,
+    mut reader_count: usize,
+) -> Result<(), String> {
+    while reader_count < 2 {
+        match reader_receiver.recv_timeout(CHILD_POLL_INTERVAL) {
+            Ok(()) => reader_count += 1,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("test output readers disconnected".into());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn reader_result(result: thread::Result<io::Result<()>>, stream: &str) -> Result<(), String> {
