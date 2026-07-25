@@ -1,60 +1,104 @@
 use std::{
     fmt,
     io::{self, Write},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 use indicatif::TermLike;
 
 #[derive(Clone)]
 pub(super) struct SharedWriter {
-    writer: Arc<Mutex<Box<dyn Write + Send>>>,
-    error: Arc<Mutex<Option<String>>>,
+    state: Arc<Mutex<WriterState>>,
+}
+
+struct WriterState {
+    writer: Box<dyn Write + Send>,
+    error: Option<LatchedError>,
+}
+
+#[derive(Clone)]
+struct LatchedError {
+    kind: io::ErrorKind,
+    message: String,
+}
+
+impl LatchedError {
+    fn from_io(error: &io::Error) -> Self {
+        Self {
+            kind: error.kind(),
+            message: error.to_string(),
+        }
+    }
+
+    fn writer_lock_poisoned() -> Self {
+        Self {
+            kind: io::ErrorKind::Other,
+            message: "output writer lock poisoned".to_string(),
+        }
+    }
+
+    fn to_io_error(&self) -> io::Error {
+        io::Error::new(self.kind, self.message.clone())
+    }
 }
 
 impl SharedWriter {
     pub(super) fn new(writer: impl Write + Send + 'static) -> Self {
         Self {
-            writer: Arc::new(Mutex::new(Box::new(writer))),
-            error: Arc::new(Mutex::new(None)),
+            state: Arc::new(Mutex::new(WriterState {
+                writer: Box::new(writer),
+                error: None,
+            })),
         }
     }
 
     pub(super) fn write_all(&self, bytes: &[u8]) -> io::Result<()> {
-        let result = {
-            match self.writer.lock() {
-                Ok(mut writer) => writer.write_all(bytes),
-                Err(_) => Err(io::Error::other("output writer lock poisoned")),
-            }
+        let mut state = self.lock_state();
+        let result = match &state.error {
+            Some(error) => return Err(error.to_io_error()),
+            None => state.writer.write_all(bytes),
         };
-        self.record_error(&result);
-        result
+        Self::latch_result(&mut state, result)
     }
 
     pub(super) fn flush(&self) -> io::Result<()> {
-        let result = {
-            match self.writer.lock() {
-                Ok(mut writer) => writer.flush(),
-                Err(_) => Err(io::Error::other("output writer lock poisoned")),
+        let mut state = self.lock_state();
+        let result = match &state.error {
+            Some(error) => return Err(error.to_io_error()),
+            None => state.writer.flush(),
+        };
+        Self::latch_result(&mut state, result)
+    }
+
+    pub(super) fn error(&self) -> Option<io::Error> {
+        self.lock_state()
+            .error
+            .as_ref()
+            .map(LatchedError::to_io_error)
+    }
+
+    fn lock_state(&self) -> MutexGuard<'_, WriterState> {
+        match self.state.lock() {
+            Ok(state) => state,
+            Err(poisoned) => {
+                let mut state = poisoned.into_inner();
+                state
+                    .error
+                    .get_or_insert_with(LatchedError::writer_lock_poisoned);
+                state
             }
-        };
-        self.record_error(&result);
-        result
+        }
     }
 
-    pub(super) fn take_error(&self) -> Option<io::Error> {
-        self.error.lock().map_or_else(
-            |_| Some(io::Error::other("output error state lock poisoned")),
-            |mut error| error.take().map(io::Error::other),
-        )
-    }
-
-    fn record_error(&self, result: &io::Result<()>) {
-        let Err(error) = result else {
-            return;
-        };
-        if let Ok(mut recorded) = self.error.lock() {
-            recorded.get_or_insert_with(|| error.to_string());
+    fn latch_result(state: &mut WriterState, result: io::Result<()>) -> io::Result<()> {
+        match result {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                let error = state
+                    .error
+                    .get_or_insert_with(|| LatchedError::from_io(&error));
+                Err(error.to_io_error())
+            }
         }
     }
 }
@@ -219,7 +263,10 @@ impl Write for BufferWriter {
 mod tests {
     use std::{
         io::{self, Write},
-        sync::Arc,
+        sync::{
+            Arc, Barrier,
+            atomic::{AtomicUsize, Ordering},
+        },
         thread,
     };
 
@@ -241,13 +288,45 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_writes_retain_the_first_failure() {
+        const WORKER_COUNT: usize = 8;
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let writer = SharedWriter::new(FirstAndLaterFailureWriter {
+            calls: Arc::clone(&calls),
+        });
+        let start = Arc::new(Barrier::new(WORKER_COUNT + 1));
+        let workers = (0..WORKER_COUNT)
+            .map(|_| {
+                let start = Arc::clone(&start);
+                let writer = writer.clone();
+                thread::spawn(move || {
+                    start.wait();
+                    writer.write_all(b"output").unwrap_err().to_string()
+                })
+            })
+            .collect::<Vec<_>>();
+
+        start.wait();
+        let errors = workers
+            .into_iter()
+            .map(|worker| worker.join().unwrap())
+            .collect::<Vec<_>>();
+
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(errors.iter().all(|error| error == "first write failure"));
+        assert_eq!(writer.error().unwrap().to_string(), "first write failure");
+        assert_eq!(writer.error().unwrap().to_string(), "first write failure");
+    }
+
+    #[test]
     fn writer_failures_remain_available_after_the_adapter_returns() {
         let writer = SharedWriter::new(FailingWriter::writes());
 
         assert!(writer.write_all(b"output").is_err());
         assert!(
             writer
-                .take_error()
+                .error()
                 .unwrap()
                 .to_string()
                 .contains("write failure")
@@ -261,7 +340,7 @@ mod tests {
         assert!(writer.flush().is_err());
         assert!(
             writer
-                .take_error()
+                .error()
                 .unwrap()
                 .to_string()
                 .contains("flush failure")
@@ -271,7 +350,7 @@ mod tests {
     #[test]
     fn poisoned_writer_failures_remain_available_after_the_adapter_returns() {
         let writer = SharedWriter::new(Vec::new());
-        let lock = Arc::clone(&writer.writer);
+        let lock = Arc::clone(&writer.state);
         let _ = thread::spawn(move || {
             let _guard = lock.lock().unwrap();
             panic!("poison writer lock");
@@ -281,7 +360,7 @@ mod tests {
         assert!(writer.write_all(b"output").is_err());
         assert!(
             writer
-                .take_error()
+                .error()
                 .unwrap()
                 .to_string()
                 .contains("writer lock poisoned")
@@ -317,6 +396,24 @@ mod tests {
             } else {
                 Err(io::Error::other("flush failure"))
             }
+        }
+    }
+
+    struct FirstAndLaterFailureWriter {
+        calls: Arc<AtomicUsize>,
+    }
+
+    impl Write for FirstAndLaterFailureWriter {
+        fn write(&mut self, _bytes: &[u8]) -> io::Result<usize> {
+            if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                Err(io::Error::other("first write failure"))
+            } else {
+                Err(io::Error::other("later write failure"))
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
         }
     }
 }

@@ -100,10 +100,11 @@ impl RunProgress {
     }
 
     pub(super) fn finish(mut self, status: Status) -> Result<(), Error> {
-        if let Some(bar) = self.active.take() {
+        if let Some(bar) = &self.active {
             bar.finish_and_clear();
             self.output_result()?;
         }
+        self.active = None;
         write_progress_line(
             &self.stderr,
             &complete_line(&self.display_scope, self.total, status, self.terminal),
@@ -118,14 +119,24 @@ impl RunProgress {
     }
 
     fn output_result(&self) -> Result<(), Error> {
-        self.stderr
-            .take_error()
-            .map_or(Ok(()), |error| Err(Error::io("render", "stderr", error)))
+        self.stderr.error().map_or(Ok(()), |error| {
+            self.hide_active();
+            Err(Error::io("render", "stderr", error))
+        })
+    }
+
+    fn hide_active(&self) {
+        if let Some(bar) = &self.active {
+            bar.set_draw_target(ProgressDrawTarget::hidden());
+        }
     }
 }
 
 impl Drop for RunProgress {
     fn drop(&mut self) {
+        if self.stderr.error().is_some() {
+            self.hide_active();
+        }
         if let Some(bar) = self.active.take() {
             bar.finish_and_clear();
         }
@@ -278,7 +289,7 @@ mod tests {
         io::{self, Write},
         sync::{
             Arc,
-            atomic::{AtomicBool, Ordering},
+            atomic::{AtomicBool, AtomicUsize, Ordering},
         },
         time::Duration,
     };
@@ -393,6 +404,20 @@ mod tests {
     }
 
     #[test]
+    fn finishing_and_dropping_after_a_render_error_do_not_write_again() {
+        let (stderr, writes_fail, calls) = counting_switch_writer();
+        let mut progress = RunProgress::start(&run(), stderr, true, 80).unwrap();
+        writes_fail.store(true, Ordering::Relaxed);
+
+        assert!(progress.update(1).is_err());
+        assert!(progress.active.as_ref().unwrap().is_hidden());
+        let calls_after_error = calls.load(Ordering::SeqCst);
+
+        assert!(progress.finish(Status::Pass).is_err());
+        assert_eq!(calls.load(Ordering::SeqCst), calls_after_error);
+    }
+
+    #[test]
     fn reports_a_flush_error_while_clearing_the_final_progress_bar() {
         let (stderr, _, flushes_fail) = switch_writer();
         let progress = RunProgress::start(&run(), stderr, true, 80).unwrap();
@@ -429,6 +454,16 @@ mod tests {
         (SharedWriter::new(writer), writes_fail, flushes_fail)
     }
 
+    fn counting_switch_writer() -> (SharedWriter, Arc<AtomicBool>, Arc<AtomicUsize>) {
+        let writes_fail = Arc::new(AtomicBool::new(false));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let writer = CountingSwitchWriter {
+            writes_fail: Arc::clone(&writes_fail),
+            calls: Arc::clone(&calls),
+        };
+        (SharedWriter::new(writer), writes_fail, calls)
+    }
+
     struct SwitchWriter {
         writes_fail: Arc<AtomicBool>,
         flushes_fail: Arc<AtomicBool>,
@@ -446,6 +481,31 @@ mod tests {
         fn flush(&mut self) -> io::Result<()> {
             if self.flushes_fail.load(Ordering::Relaxed) {
                 Err(io::Error::other("finish flush failure"))
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    struct CountingSwitchWriter {
+        writes_fail: Arc<AtomicBool>,
+        calls: Arc<AtomicUsize>,
+    }
+
+    impl Write for CountingSwitchWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.writes_fail.load(Ordering::Relaxed) {
+                Err(io::Error::other("dynamic write failure"))
+            } else {
+                Ok(bytes.len())
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.writes_fail.load(Ordering::Relaxed) {
+                Err(io::Error::other("dynamic flush failure"))
             } else {
                 Ok(())
             }
