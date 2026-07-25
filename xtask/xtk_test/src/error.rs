@@ -6,7 +6,7 @@ use std::path::PathBuf;
 pub struct Error(#[from] ErrorKind);
 
 #[derive(Debug, thiserror::Error)]
-pub(super) enum ErrorKind {
+enum ErrorKind {
     #[error("{0}")]
     Configuration(String),
     #[allow(dead_code, reason = "Reserved for test-process failures.")]

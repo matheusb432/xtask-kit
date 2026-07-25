@@ -22,10 +22,16 @@ pub fn vitest(output: &str) -> Option<String> {
         .lines()
         .map(str::trim_start)
         .find(|line| line.starts_with("Tests"))?;
-    let passed = count_for(line, "passed")?;
-    let failed = count_for(line, "failed").unwrap_or(0);
+    let passed = count_for(line, "passed");
+    let failed = count_for(line, "failed");
+    if passed.is_none() && failed.is_none() {
+        return None;
+    }
 
-    Some(format_counts(passed, failed))
+    Some(format_counts(
+        passed.unwrap_or_default(),
+        failed.unwrap_or_default(),
+    ))
 }
 
 fn cargo_counts(line: &str) -> Option<(usize, usize)> {
@@ -72,6 +78,14 @@ mod tests {
         assert_eq!(
             vitest(" Tests  274 passed (276) | 2 failed\n"),
             Some("274 pass, 2 fail".to_string())
+        );
+    }
+
+    #[test]
+    fn vitest_all_failed_uses_zero_passes() {
+        assert_eq!(
+            vitest(" Tests  2 failed (2)\n"),
+            Some("0 pass, 2 fail".to_string())
         );
     }
 
