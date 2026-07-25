@@ -12,12 +12,17 @@ use crate::{
     Error, Run, Test,
     artifact_paths::ArtifactPaths,
     capture,
+    output::SharedWriter,
     report::{self, CompletedRun, CompletedTest, Status},
 };
 
 const RECEIVE_POLL_INTERVAL: Duration = Duration::from_millis(250);
 
-pub(super) fn execute(run: &Run, mut completed: impl FnMut(usize)) -> Result<CompletedRun, Error> {
+pub(super) fn execute(
+    run: &Run,
+    verbose_stderr: Option<&SharedWriter>,
+    mut completed: impl FnMut(usize),
+) -> Result<CompletedRun, Error> {
     let artifact_paths = ArtifactPaths::from_run(run)?;
     let logs_path = artifact_paths.logs_path();
     fs::create_dir_all(&logs_path).map_err(|error| Error::io("create", &logs_path, error))?;
@@ -30,11 +35,12 @@ pub(super) fn execute(run: &Run, mut completed: impl FnMut(usize)) -> Result<Com
             let sender = sender.clone();
             let log_path = log_path(&logs_path, &test.label);
             let artifact_paths = artifact_paths_ref;
+            let verbose_stderr = verbose_stderr.cloned();
             workers.push((
                 index,
                 scope.spawn(move || {
                     let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
-                        execute_worker(run, test, artifact_paths, &log_path)
+                        execute_worker(run, test, artifact_paths, &log_path, verbose_stderr)
                     }))
                     .unwrap_or_else(|_| worker_panic(test, log_path));
                     let _ = sender.send((index, outcome));
@@ -105,6 +111,7 @@ fn execute_worker(
     test: &Test,
     artifact_paths: &ArtifactPaths,
     log_path: &Path,
+    verbose_stderr: Option<SharedWriter>,
 ) -> WorkerOutcome {
     let log_file = match File::create(log_path) {
         Ok(log_file) => log_file,
@@ -117,6 +124,7 @@ fn execute_worker(
         artifact_paths.evidence_path(),
         log_file,
         log_path.to_path_buf(),
+        verbose_stderr,
     ))
 }
 
@@ -197,7 +205,7 @@ mod tests {
         .artifacts_path(&artifact_root)
         .evidences_output_path(Some(evidence_root.clone()));
 
-        let completed = execute(&run, |_| {}).unwrap();
+        let completed = execute(&run, None, |_| {}).unwrap();
         let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
         let tests = report["tests"].as_array().unwrap();
 
@@ -243,7 +251,7 @@ mod tests {
         .artifacts_path(&artifact_root);
 
         let started = Instant::now();
-        let completed = execute(&run, |_| {}).unwrap();
+        let completed = execute(&run, None, |_| {}).unwrap();
         let elapsed = started.elapsed();
         let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
         let log = fs::read_to_string(artifact_root.join("logs/tests/timeout.log")).unwrap();
@@ -268,7 +276,7 @@ mod tests {
         .artifacts_path(&artifact_root);
 
         let started = Instant::now();
-        let completed = execute(&run, |_| {}).unwrap();
+        let completed = execute(&run, None, |_| {}).unwrap();
         let elapsed = started.elapsed();
         let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
         let log = fs::read_to_string(artifact_root.join("logs/tests/descendant.log")).unwrap();
@@ -292,7 +300,7 @@ mod tests {
         let run = Run::new("burst", [helper_test("burst", "burst-output")])
             .artifacts_path(&artifact_root);
 
-        let completed = execute(&run, |_| {}).unwrap();
+        let completed = execute(&run, None, |_| {}).unwrap();
         let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
         let log = fs::read(artifact_root.join("logs/tests/burst.log")).unwrap();
 
@@ -340,7 +348,7 @@ mod tests {
         .artifacts_path(&artifact_root);
 
         let started = Instant::now();
-        let completed = execute(&run, |_| {}).unwrap();
+        let completed = execute(&run, None, |_| {}).unwrap();
         let elapsed = started.elapsed();
         let escaped_process = EscapedProcess::from_pid_file(&descendant_pid_path);
         let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
@@ -380,7 +388,7 @@ mod tests {
         .artifacts_path(artifact_relative_path)
         .evidences_output_path(Some(evidence_relative_path));
 
-        let completed = execute(&run, |_| {}).unwrap();
+        let completed = execute(&run, None, |_| {}).unwrap();
         let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
         let log = fs::read_to_string(artifact_root.join("logs/tests/evidence.log")).unwrap();
 

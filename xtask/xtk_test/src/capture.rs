@@ -12,6 +12,7 @@ use command_group::CommandGroup;
 
 use crate::{
     Run, TEST_EVIDENCES_OUTPUT_PATH_ENV, Test,
+    output::SharedWriter,
     report::{CompletedTest, Status},
 };
 
@@ -29,9 +30,10 @@ pub(super) fn capture(
     evidence_path: Option<&Path>,
     log_file: File,
     log_path: PathBuf,
+    verbose_stderr: Option<SharedWriter>,
 ) -> CompletedTest {
     let started = std::time::Instant::now();
-    let mut sink = CaptureSink::new(log_file, run.verbose && !run.json);
+    let mut sink = CaptureSink::new(log_file, verbose_stderr);
     let mut spools = match OutputSpools::new(&log_path) {
         Ok(spools) => spools,
         Err(error) => {
@@ -193,23 +195,23 @@ fn captured_output_lossy(sink: &mut CaptureSink) -> String {
 struct CaptureSink {
     log_file: File,
     output: VecDeque<u8>,
-    verbose: bool,
+    verbose_stderr: Option<SharedWriter>,
 }
 
 impl CaptureSink {
-    fn new(log_file: File, verbose: bool) -> Self {
+    fn new(log_file: File, verbose_stderr: Option<SharedWriter>) -> Self {
         Self {
             log_file,
             output: VecDeque::with_capacity(CAPTURE_BYTES_MAX),
-            verbose,
+            verbose_stderr,
         }
     }
 
     fn write_chunk(&mut self, chunk: &[u8]) -> io::Result<()> {
         self.log_file.write_all(chunk)?;
         self.retain(chunk);
-        if self.verbose {
-            io::stderr().write_all(chunk)?;
+        if let Some(stderr) = &self.verbose_stderr {
+            stderr.write_all(chunk)?;
         }
         Ok(())
     }

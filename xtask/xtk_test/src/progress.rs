@@ -1,49 +1,39 @@
 use std::{
     collections::VecDeque,
     fs,
-    io::Write,
     path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-        mpsc::{self, Sender},
-    },
-    thread::JoinHandle,
     time::{Duration, Instant},
 };
 
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 
-use crate::{Error, Run, report::Status};
+use crate::{
+    Error, Run,
+    output::{SharedWriter, WriterTerminal},
+    report::Status,
+};
 
 const HISTORY_LIMIT: usize = 5;
-const PROGRESS_TEMPLATE: &str = "{wide_bar:.#F28500/#F28500} {msg:.white}";
-const TICK_INTERVAL: Duration = Duration::from_millis(250);
+const PROGRESS_TEMPLATE: &str =
+    "\x1b[38;2;242;133;0m{wide_bar:.#F28500/#F28500}\x1b[0m {msg:.white}";
 
 pub(super) struct RunProgress {
     display_scope: String,
     total: usize,
     estimate: Option<Duration>,
-    history: History,
-    history_path: std::path::PathBuf,
     started: Instant,
-    completed: Arc<AtomicUsize>,
-    rendered: usize,
+    rendered: Option<usize>,
     terminal: bool,
-    active: Option<ActiveProgress>,
-}
-
-struct ActiveProgress {
-    bar: ProgressBar,
-    stop: Sender<()>,
-    ticker: Option<JoinHandle<()>>,
+    stderr: SharedWriter,
+    active: Option<ProgressBar>,
 }
 
 impl RunProgress {
     pub(super) fn start(
         run: &Run,
-        stderr: &mut dyn Write,
+        stderr: SharedWriter,
         stderr_terminal: bool,
+        stderr_width: u16,
     ) -> Result<Self, Error> {
         let labels = run
             .tests
@@ -51,71 +41,71 @@ impl RunProgress {
             .map(|test| test.label.clone())
             .collect::<Vec<_>>();
         let display_scope = display_scope(&run.scope, &labels);
-        let history_path = run
-            .artifacts_path
-            .join("timings/tests")
-            .join(format!("{}.txt", run.scope));
-        let history = History::load(&history_path);
-        let estimate = history.estimate();
-        let completed = Arc::new(AtomicUsize::new(0));
-        let terminal = stderr_terminal && !run.verbose;
-        let active = if terminal {
-            Some(ActiveProgress::start(
-                display_scope.clone(),
-                run.tests.len(),
-                estimate,
-                Arc::clone(&completed),
-            ))
+        let estimate = History::load(&history_path(run)).estimate();
+        let active = if stderr_terminal && !run.verbose {
+            let bar = ProgressBar::with_draw_target(
+                estimate.map(duration_ms),
+                ProgressDrawTarget::term_like(Box::new(WriterTerminal::new(
+                    stderr.clone(),
+                    stderr_width,
+                ))),
+            );
+            bar.set_style(
+                ProgressStyle::with_template(progress_template())
+                    .expect("progress template is valid")
+                    .progress_chars("=> "),
+            );
+            Some(bar)
         } else {
-            write_progress_line(
-                stderr,
-                &active_line(&display_scope, 0, run.tests.len(), estimate, false),
-            )?;
             None
         };
 
-        Ok(Self {
+        let mut progress = Self {
             display_scope,
             total: run.tests.len(),
             estimate,
-            history,
-            history_path,
             started: Instant::now(),
-            completed,
-            rendered: 0,
+            rendered: None,
             terminal: stderr_terminal,
+            stderr,
             active,
-        })
+        };
+        progress.update(0)?;
+        Ok(progress)
     }
 
-    pub(super) fn update(&mut self, completed: usize, stderr: &mut dyn Write) -> Result<(), Error> {
-        self.completed.store(completed, Ordering::Relaxed);
-        if self.active.is_none() && completed != self.rendered {
-            self.rendered = completed;
+    pub(super) fn update(&mut self, completed: usize) -> Result<(), Error> {
+        let remaining = self.remaining();
+        if let Some(bar) = &self.active {
+            if let Some(estimate) = self.estimate {
+                bar.set_position(duration_ms(self.started.elapsed()).min(duration_ms(estimate)));
+            }
+            bar.set_message(active_line(
+                &self.display_scope,
+                completed,
+                self.total,
+                remaining,
+                true,
+            ));
+            bar.tick();
+        } else if self.rendered != Some(completed) {
+            self.rendered = Some(completed);
             write_progress_line(
-                stderr,
-                &active_line(
-                    &self.display_scope,
-                    completed,
-                    self.total,
-                    self.remaining(),
-                    false,
-                ),
+                &self.stderr,
+                &active_line(&self.display_scope, completed, self.total, remaining, false),
             )?;
         }
         Ok(())
     }
 
-    pub(super) fn finish(mut self, status: Status, stderr: &mut dyn Write) -> Result<(), Error> {
-        self.stop();
+    pub(super) fn finish(mut self, status: Status) -> Result<(), Error> {
+        if let Some(bar) = self.active.take() {
+            bar.finish_and_clear();
+        }
         write_progress_line(
-            stderr,
+            &self.stderr,
             &complete_line(&self.display_scope, self.total, status, self.terminal),
         )?;
-        if status == Status::Pass {
-            self.history.record(self.started.elapsed());
-            self.history.save(&self.history_path);
-        }
         Ok(())
     }
 
@@ -123,76 +113,13 @@ impl RunProgress {
         self.estimate
             .map(|estimate| estimate.saturating_sub(self.started.elapsed()))
     }
-
-    fn stop(&mut self) {
-        if let Some(mut active) = self.active.take() {
-            active.stop();
-        }
-    }
 }
 
 impl Drop for RunProgress {
     fn drop(&mut self) {
-        self.stop();
-    }
-}
-
-impl ActiveProgress {
-    fn start(
-        scope: String,
-        total: usize,
-        estimate: Option<Duration>,
-        completed: Arc<AtomicUsize>,
-    ) -> Self {
-        let bar = ProgressBar::with_draw_target(
-            estimate.map(duration_ms),
-            ProgressDrawTarget::stderr_with_hz(4),
-        );
-        bar.set_style(
-            ProgressStyle::with_template(progress_template())
-                .expect("progress template is valid")
-                .progress_chars("=> "),
-        );
-
-        let (stop, receiver) = mpsc::channel();
-        let ticker_bar = bar.clone();
-        let ticker = std::thread::spawn(move || {
-            let started = Instant::now();
-            loop {
-                let elapsed = started.elapsed();
-                let remaining = estimate.map(|estimate| estimate.saturating_sub(elapsed));
-                if let Some(estimate) = estimate {
-                    ticker_bar.set_position(duration_ms(elapsed).min(duration_ms(estimate)));
-                } else {
-                    ticker_bar.tick();
-                }
-                ticker_bar.set_message(active_line(
-                    &scope,
-                    completed.load(Ordering::Relaxed),
-                    total,
-                    remaining,
-                    false,
-                ));
-                match receiver.recv_timeout(TICK_INTERVAL) {
-                    Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
-                }
-            }
-        });
-
-        Self {
-            bar,
-            stop,
-            ticker: Some(ticker),
+        if let Some(bar) = self.active.take() {
+            bar.finish_and_clear();
         }
-    }
-
-    fn stop(&mut self) {
-        let _ = self.stop.send(());
-        if let Some(ticker) = self.ticker.take() {
-            let _ = ticker.join();
-        }
-        self.bar.finish_and_clear();
     }
 }
 
@@ -200,8 +127,23 @@ fn duration_ms(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-fn write_progress_line(stderr: &mut dyn Write, line: &str) -> Result<(), Error> {
-    writeln!(stderr, "{line}").map_err(|error| Error::io("write", "stderr", error))
+fn write_progress_line(stderr: &SharedWriter, line: &str) -> Result<(), Error> {
+    stderr
+        .write_all(format!("{line}\n").as_bytes())
+        .map_err(|error| Error::io("write", "stderr", error))
+}
+
+pub(super) fn record_success(run: &Run, elapsed: Duration) {
+    let path = history_path(run);
+    let mut history = History::load(&path);
+    history.record(elapsed);
+    history.save(&path);
+}
+
+fn history_path(run: &Run) -> std::path::PathBuf {
+    run.artifacts_path
+        .join("timings/tests")
+        .join(format!("{}.txt", run.scope))
 }
 
 pub(super) fn display_scope(scope: &str, labels: &[String]) -> String {
@@ -274,10 +216,16 @@ impl History {
     pub(super) fn estimate(&self) -> Option<Duration> {
         let mut samples = self.samples.iter().copied().collect::<Vec<_>>();
         samples.sort_unstable();
-        samples
-            .get(samples.len() / 2)
-            .copied()
-            .map(Duration::from_millis)
+        let middle = samples.len() / 2;
+        let estimate = match samples.len() % 2 {
+            0 if middle > 0 => {
+                let lower = samples[middle - 1];
+                let upper = samples[middle];
+                Some(lower + (upper - lower) / 2)
+            }
+            _ => samples.get(middle).copied(),
+        };
+        estimate.map(Duration::from_millis)
     }
 
     pub(super) fn record(&mut self, elapsed: Duration) {
@@ -316,10 +264,12 @@ impl History {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::{fs, time::Duration};
 
-    use super::{History, active_line, complete_line, display_scope, progress_template};
-    use crate::report::Status;
+    use tempfile::TempDir;
+
+    use super::{History, RunProgress, active_line, complete_line, display_scope};
+    use crate::{Run, Test, output, report::Status};
 
     #[test]
     fn renders_plain_progress_words() {
@@ -355,17 +305,91 @@ mod tests {
     }
 
     #[test]
-    fn renders_forced_color_and_plain_progress_styles() {
-        let active = active_line("e2e", 0, 1, None, true);
-        let pass = complete_line("e2e", 1, Status::Pass, true);
-        let fail = complete_line("e2e", 1, Status::Fail, true);
-        let plain = active_line("e2e", 0, 1, None, false);
+    fn computes_the_standard_even_sample_median() {
+        let two = History::parse("1000\n3000\n");
+        let four = History::parse("1000\n3000\n5000\n7000\n");
 
-        assert!(active.contains("\x1b[37m"));
-        assert!(progress_template().contains("wide_bar"));
-        assert!(progress_template().contains("#F28500"));
-        assert!(pass.contains("\x1b[32m"));
-        assert!(fail.contains("\x1b[31m"));
-        assert!(!plain.contains('\x1b'));
+        assert_eq!(two.estimate(), Some(Duration::from_secs(2)));
+        assert_eq!(four.estimate(), Some(Duration::from_secs(4)));
+    }
+
+    #[test]
+    fn renders_interactive_progress_through_the_injected_terminal() {
+        let temp = TempDir::new().unwrap();
+        let (stderr, bytes) = output::shared_buffer();
+        let mut estimating = RunProgress::start(&run(), stderr.clone(), true, 80).unwrap();
+        estimating.update(0).unwrap();
+        estimating.finish(Status::Pass).unwrap();
+        let run = run_with_estimate(&temp);
+        let mut pass = RunProgress::start(&run, stderr.clone(), true, 80).unwrap();
+        pass.started = pass
+            .started
+            .checked_sub(Duration::from_millis(500))
+            .unwrap();
+        pass.update(0).unwrap();
+        pass.finish(Status::Pass).unwrap();
+        let mut fail = RunProgress::start(&run, stderr, true, 80).unwrap();
+        fail.update(0).unwrap();
+        fail.finish(Status::Fail).unwrap();
+
+        let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
+        assert!(output.contains("\x1b[37m"), "{output:?}");
+        assert!(output.contains("\x1b[38;2;242;133;0m="));
+        assert!(output.contains("\x1b[32mall[unit,web,e2e] 3/3 pass\x1b[0m"));
+        assert!(output.contains("\x1b[31mall[unit,web,e2e] 3/3 fail\x1b[0m"));
+        assert!(output.contains("all[unit,web,e2e] 0/3 estimating..."));
+    }
+
+    #[test]
+    fn collapses_the_interactive_bar_before_truncating_the_message() {
+        let (stderr, bytes) = output::shared_buffer();
+        let message = "all[unit,web,e2e] 0/3 estimating...";
+        let width = u16::try_from(message.len()).unwrap();
+        let mut progress = RunProgress::start(&run(), stderr, true, width).unwrap();
+        progress.update(0).unwrap();
+        progress.finish(Status::Pass).unwrap();
+
+        let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
+        let visible = without_ansi(&output);
+        assert!(visible.contains(message));
+        assert!(!visible.contains(&format!("=> {message}")));
+    }
+
+    fn run() -> Run {
+        Run::new(
+            "all",
+            [
+                Test::new("unit", "test"),
+                Test::new("web", "test"),
+                Test::new("e2e", "test"),
+            ],
+        )
+    }
+
+    fn run_with_estimate(temp: &TempDir) -> Run {
+        let timing_path = temp.path().join("timings/tests/all.txt");
+        fs::create_dir_all(timing_path.parent().unwrap()).unwrap();
+        fs::write(timing_path, "1000\n").unwrap();
+        run().artifacts_path(temp.path())
+    }
+
+    fn without_ansi(output: &str) -> String {
+        let mut visible = String::new();
+        let mut characters = output.chars();
+        while let Some(character) = characters.next() {
+            if character != '\x1b' {
+                visible.push(character);
+                continue;
+            }
+            if characters.next() != Some('[') {
+                continue;
+            }
+            for character in characters.by_ref() {
+                if character.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        }
+        visible
     }
 }

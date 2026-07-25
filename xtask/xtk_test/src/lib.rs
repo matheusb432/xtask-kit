@@ -4,6 +4,7 @@ mod definition;
 mod engine;
 mod error;
 mod manifest;
+mod output;
 mod progress;
 mod render;
 mod report;
@@ -26,40 +27,57 @@ impl Run {
 
         let stdout_terminal = std::io::stdout().is_terminal();
         let stderr_terminal = std::io::stderr().is_terminal();
-        let mut stdout = std::io::stdout();
-        let mut stderr = std::io::stderr();
+        let stdout = output::SharedWriter::new(std::io::stdout());
+        let stderr = output::SharedWriter::new(std::io::stderr());
 
-        self.execute_with_writers(&mut stdout, &mut stderr, stdout_terminal, stderr_terminal)
+        self.execute_with_writers(
+            &stdout,
+            &stderr,
+            stdout_terminal,
+            stderr_terminal,
+            terminal_width(),
+        )
     }
 
     fn execute_with_writers(
         self,
-        stdout: &mut dyn std::io::Write,
-        stderr: &mut dyn std::io::Write,
+        stdout: &output::SharedWriter,
+        stderr: &output::SharedWriter,
         stdout_terminal: bool,
         stderr_terminal: bool,
+        stderr_width: u16,
     ) -> Result<(), Error> {
         self.validate()?;
 
         if self.json {
-            let completed = engine::execute(&self, |_| {})?;
+            let started = std::time::Instant::now();
+            let completed = engine::execute(&self, None, |_| {})?;
+            if completed.status == report::Status::Pass {
+                progress::record_success(&self, started.elapsed());
+            }
             write_bytes(stdout, &completed.json, "stdout")?;
             flush(stdout, "stdout")?;
             return completed.result();
         }
 
-        let mut progress = progress::RunProgress::start(&self, stderr, stderr_terminal)?;
+        let started = std::time::Instant::now();
+        let mut progress =
+            progress::RunProgress::start(&self, stderr.clone(), stderr_terminal, stderr_width)?;
         let mut progress_error = None;
-        let execution = engine::execute(&self, |completed| {
+        let verbose_stderr = self.verbose.then_some(stderr);
+        let execution = engine::execute(&self, verbose_stderr, |completed| {
             if progress_error.is_none() {
-                progress_error = progress.update(completed, stderr).err();
+                progress_error = progress.update(completed).err();
             }
         })?;
+        if execution.status == report::Status::Pass {
+            progress::record_success(&self, started.elapsed());
+        }
         if let Some(error) = progress_error {
             return Err(error);
         }
         let completed = execution;
-        progress.finish(completed.status, stderr)?;
+        progress.finish(completed.status)?;
 
         write_bytes(
             stdout,
@@ -86,7 +104,7 @@ impl Run {
 }
 
 fn write_bytes(
-    writer: &mut dyn std::io::Write,
+    writer: &output::SharedWriter,
     bytes: &[u8],
     output: &'static str,
 ) -> Result<(), Error> {
@@ -95,10 +113,18 @@ fn write_bytes(
         .map_err(|error| Error::io("write", output, error))
 }
 
-fn flush(writer: &mut dyn std::io::Write, output: &'static str) -> Result<(), Error> {
+fn flush(writer: &output::SharedWriter, output: &'static str) -> Result<(), Error> {
     writer
         .flush()
         .map_err(|error| Error::io("flush", output, error))
+}
+
+fn terminal_width() -> u16 {
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|width| width.parse().ok())
+        .filter(|width: &u16| *width > 0)
+        .unwrap_or(80)
 }
 
 #[cfg(test)]
@@ -136,6 +162,7 @@ mod tests {
         let (result, stdout, stderr) = execute_with_writers(
             Run::new("all", [helper_test("unit", "evidence")])
                 .json(true)
+                .verbose(true)
                 .artifacts_path(temp.path()),
         );
 
@@ -146,6 +173,7 @@ mod tests {
         assert!(!stdout.contains("## All Summary"));
         assert!(!stdout.contains('\x1b'));
         assert!(stderr.is_empty());
+        assert!(temp.path().join("timings/tests/all.txt").is_file());
     }
 
     #[test]
@@ -177,6 +205,7 @@ mod tests {
         assert!(stdout.contains("## All Summary\n"));
         assert!(stdout.contains(&format!("logs {}/logs/tests\n", temp.path().display())));
         assert!(stderr.contains("--- unit failed (tail) ---\n"));
+        assert!(!temp.path().join("timings/tests/all.txt").exists());
     }
 
     #[test]
@@ -190,15 +219,64 @@ mod tests {
         assert!(!artifacts_path.exists());
     }
 
+    #[test]
+    fn verbose_process_echo_uses_the_injected_stderr_writer() {
+        let temp = TempDir::new().unwrap();
+        let (result, stdout, stderr) = execute_with_writers(
+            Run::new("all", [helper_test("unit", "evidence")])
+                .verbose(true)
+                .artifacts_path(temp.path()),
+        );
+
+        assert!(result.is_ok());
+        assert!(stderr.contains("evidence=absent\n"));
+        assert!(!stdout.contains("evidence=absent\n"));
+    }
+
+    #[test]
+    fn interactive_writer_seam_returns_after_bounded_engine_polls() {
+        let temp = TempDir::new().unwrap();
+        let started = std::time::Instant::now();
+        let (result, _, stderr) = execute_with_writers_with_terminal(
+            Run::new(
+                "all",
+                [helper_test("unit", "sleep").timeout(std::time::Duration::from_millis(10))],
+            )
+            .artifacts_path(temp.path()),
+            false,
+            true,
+            80,
+        );
+
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        assert!(result.is_err());
+        assert!(stderr.contains("\x1b[31mall 1/1 fail\x1b[0m"));
+    }
+
     fn execute_with_writers(run: Run) -> (Result<(), crate::Error>, String, String) {
-        let mut stdout = Vec::new();
-        let mut stderr = Vec::new();
-        let result = run.execute_with_writers(&mut stdout, &mut stderr, false, false);
+        execute_with_writers_with_terminal(run, false, false, 80)
+    }
+
+    fn execute_with_writers_with_terminal(
+        run: Run,
+        stdout_terminal: bool,
+        stderr_terminal: bool,
+        stderr_width: u16,
+    ) -> (Result<(), crate::Error>, String, String) {
+        let (stdout, stdout_bytes) = crate::output::shared_buffer();
+        let (stderr, stderr_bytes) = crate::output::shared_buffer();
+        let result = run.execute_with_writers(
+            &stdout,
+            &stderr,
+            stdout_terminal,
+            stderr_terminal,
+            stderr_width,
+        );
 
         (
             result,
-            String::from_utf8(stdout).unwrap(),
-            String::from_utf8(stderr).unwrap(),
+            String::from_utf8(crate::output::read_buffer(&stdout_bytes)).unwrap(),
+            String::from_utf8(crate::output::read_buffer(&stderr_bytes)).unwrap(),
         )
     }
 
