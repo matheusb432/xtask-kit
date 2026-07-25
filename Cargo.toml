@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["e2e", "examples/web", "xtask"]
+members = ["e2e", "examples/web", "xtask", "xtask/xtk_test"]
 exclude = ["template"]
 
 [workspace.package]
@@ -13,9 +13,14 @@ anyhow = "1.0.103"
 assert_cmd = "2.2.2"
 clap = { version = "4.6.2", features = ["derive"] }
 clap-cargo = "0.18.3"
+command-group = "5.0.1"
 indicatif = { version = "0.18.6", default-features = false }
 predicates = "3.1.4"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
 tempfile = "3.27.0"
+thiserror = "2.0.19"
+toml = "1.1.3"
 walkdir = "2.5.0"
 
 # Avoid tweaking, prefer fixing the lints.
