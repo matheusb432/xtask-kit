@@ -115,7 +115,7 @@ impl ActiveProgress {
                 ProgressDrawTarget::stderr_with_hz(4),
             );
             bar.set_style(
-                ProgressStyle::with_template("{spinner:.cyan} [{bar:40.cyan/blue}] {msg}")
+                ProgressStyle::with_template("{spinner:.cyan} [{bar:24.cyan/blue}] {msg}")
                     .expect("progress template is valid")
                     .progress_chars("=> "),
             );
@@ -174,16 +174,9 @@ fn render_tick(
     if let Some(estimate) = estimate {
         bar.set_position(duration_millis(elapsed).min(duration_millis(estimate)));
         let remaining = estimate.saturating_sub(elapsed);
-        bar.set_message(format!(
-            "{completed}/{total} {} for {scope} ~{}",
-            suite_word(total),
-            format_remaining(remaining)
-        ));
+        bar.set_message(compact_status(scope, completed, total, Some(remaining)));
     } else {
-        bar.set_message(format!(
-            "running {completed}/{total} {} for {scope} (estimating...)",
-            suite_word(total)
-        ));
+        bar.set_message(compact_status(scope, completed, total, None));
         bar.tick();
     }
 }
@@ -204,7 +197,22 @@ fn format_remaining(remaining: Duration) -> String {
     let seconds = remaining
         .as_secs()
         .saturating_add(u64::from(remaining.subsec_nanos() > 0));
-    format!("{:02}:{:02} remaining", seconds / 60, seconds % 60)
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn compact_status(
+    scope: &str,
+    completed: usize,
+    total: usize,
+    remaining: Option<Duration>,
+) -> String {
+    match remaining {
+        Some(remaining) => format!(
+            "{completed}/{total} {scope} ~{}",
+            format_remaining(remaining)
+        ),
+        None => format!("{completed}/{total} {scope} estimating..."),
+    }
 }
 
 fn history_path(scope: &str) -> PathBuf {
@@ -280,7 +288,7 @@ impl History {
 mod tests {
     use std::time::Duration;
 
-    use super::{History, format_remaining, plain_start};
+    use super::{History, compact_status, format_remaining, plain_start};
 
     #[test]
     fn history_uses_the_median_of_the_latest_five_successes() {
@@ -302,7 +310,16 @@ mod tests {
 
     #[test]
     fn remaining_time_uses_minutes_and_seconds() {
-        assert_eq!(format_remaining(Duration::from_secs(65)), "01:05 remaining");
+        assert_eq!(format_remaining(Duration::from_secs(65)), "01:05");
+    }
+
+    #[test]
+    fn interactive_status_is_compact() {
+        assert_eq!(
+            compact_status("e2e", 0, 1, Some(Duration::from_secs(8))),
+            "0/1 e2e ~00:08"
+        );
+        assert_eq!(compact_status("e2e", 0, 1, None), "0/1 e2e estimating...");
     }
 
     #[test]
