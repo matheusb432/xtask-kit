@@ -1,7 +1,7 @@
 use std::{
     ffi::OsString,
     fs::{self, File, OpenOptions},
-    io::{self, Read},
+    io::{self, Read, Seek},
     path::{Path, PathBuf},
     process::{self, Stdio},
     sync::atomic::{AtomicU64, Ordering},
@@ -11,7 +11,6 @@ use super::CaptureSink;
 
 const READ_BUFFER_BYTES: usize = 8 * 1024;
 const SPOOL_CREATE_ATTEMPTS_MAX: usize = 16;
-const SPOOL_DRAIN_READS_MAX: usize = 16;
 
 static SPOOL_ID_NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -40,10 +39,11 @@ impl OutputSpools {
         Ok((Stdio::from(stdout), Stdio::from(stderr)))
     }
 
-    pub(super) fn drain(&mut self, sink: &mut CaptureSink) -> io::Result<bool> {
-        let stdout_at_eof = self.stdout.drain(sink)?;
-        let stderr_at_eof = self.stderr.drain(sink)?;
-        Ok(stdout_at_eof && stderr_at_eof)
+    pub(super) fn drain_snapshot(&mut self, sink: &mut CaptureSink) -> io::Result<OutputSnapshot> {
+        Ok(OutputSnapshot {
+            stdout_length: self.stdout.drain_snapshot(sink)?,
+            stderr_length: self.stderr.drain_snapshot(sink)?,
+        })
     }
 
     pub(super) fn remove(self) -> Result<(), String> {
@@ -97,16 +97,27 @@ impl SpoolReader {
         ))
     }
 
-    fn drain(&mut self, sink: &mut CaptureSink) -> io::Result<bool> {
+    fn drain_snapshot(&mut self, sink: &mut CaptureSink) -> io::Result<u64> {
+        let reader_offset = self.file.stream_position()?;
+        let spool_length = self.file.metadata()?.len();
+        let remaining = spool_length.checked_sub(reader_offset).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "test output spool became shorter than its reader offset",
+            )
+        })?;
         let mut buffer = [0; READ_BUFFER_BYTES];
-        for _ in 0..SPOOL_DRAIN_READS_MAX {
-            let read = self.file.read(&mut buffer)?;
-            if read == 0 {
-                return Ok(true);
-            }
-            sink.write_chunk(&buffer[..read])?;
+        let buffer_length = u64::try_from(buffer.len()).expect("buffer length fits u64");
+        let read_count = remaining.div_ceil(buffer_length);
+        let mut remaining = remaining;
+        for _ in 0..read_count {
+            let chunk_length = remaining.min(buffer_length);
+            let chunk_length = usize::try_from(chunk_length).expect("chunk length fits usize");
+            self.file.read_exact(&mut buffer[..chunk_length])?;
+            sink.write_chunk(&buffer[..chunk_length])?;
+            remaining -= u64::try_from(chunk_length).expect("chunk length fits u64");
         }
-        Ok(false)
+        Ok(spool_length)
     }
 
     fn into_path(self) -> PathBuf {
@@ -114,6 +125,12 @@ impl SpoolReader {
         drop(file);
         path
     }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) struct OutputSnapshot {
+    stdout_length: u64,
+    stderr_length: u64,
 }
 
 fn spool_path(parent: &Path, file_name: &std::ffi::OsStr, stream: &str) -> PathBuf {

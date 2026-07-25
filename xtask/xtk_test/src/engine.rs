@@ -154,6 +154,7 @@ mod tests {
         env,
         ffi::OsStr,
         fs,
+        io::Write,
         path::{Path, PathBuf},
         process::{self, Command},
         thread,
@@ -172,6 +173,9 @@ mod tests {
     const HELPER_PEER_LABEL_ENV: &str = "XTK_TEST_HELPER_PEER_LABEL";
     const HELPER_PID_PATH_ENV: &str = "XTK_TEST_HELPER_PID_PATH";
     const HELPER_READY_DIR_ENV: &str = "XTK_TEST_HELPER_READY_DIR";
+    const BURST_BYTES: usize = 2 * 1024 * 1024 + 256 * 1024;
+    const BURST_STDOUT_BYTE: u8 = b'X';
+    const BURST_STDERR_BYTE: u8 = b'Y';
 
     #[test]
     fn workers_are_independent_and_ordered() {
@@ -270,10 +274,53 @@ mod tests {
         let log = fs::read_to_string(artifact_root.join("logs/tests/descendant.log")).unwrap();
 
         assert!(descendant_pid_path.is_file());
+        #[cfg(unix)]
+        assert!(
+            process_is_gone(read_process_id(&descendant_pid_path)),
+            "runner returned while the descendant was still present"
+        );
         assert!(elapsed < Duration::from_secs(5));
         assert_eq!(report["status"], "pass");
         assert_eq!(report["tests"][0]["status"], "pass");
         assert!(!log.contains("timed out"));
+    }
+
+    #[test]
+    fn successful_burst_keeps_complete_log() {
+        let temp = TempDir::new().unwrap();
+        let artifact_root = temp.path().join(".artifacts");
+        let run = Run::new("burst", [helper_test("burst", "burst-output")])
+            .artifacts_path(&artifact_root);
+
+        let completed = execute(&run, |_| {}).unwrap();
+        let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
+        let log = fs::read(artifact_root.join("logs/tests/burst.log")).unwrap();
+
+        assert_eq!(report["status"], "pass");
+        assert_eq!(report["tests"][0]["status"], "pass");
+        let stdout_burst = burst_segment(
+            b"stdout-burst-start\n",
+            BURST_STDOUT_BYTE,
+            b"\nstdout-burst-end\n",
+        );
+        let stderr_burst = burst_segment(
+            b"stderr-burst-start\n",
+            BURST_STDERR_BYTE,
+            b"\nstderr-burst-end\n",
+        );
+        assert!(
+            log.len() >= stdout_burst.len() + stderr_burst.len(),
+            "log did not retain every burst byte"
+        );
+        assert!(
+            log.windows(stdout_burst.len())
+                .any(|chunk| chunk == stdout_burst.as_slice())
+        );
+        assert!(
+            log.windows(stderr_burst.len())
+                .any(|chunk| chunk == stderr_burst.as_slice())
+        );
+        assert_eq!(completed.tests[0].captured_output.len(), 1024 * 1024);
     }
 
     #[cfg(unix)]
@@ -363,7 +410,13 @@ mod tests {
             "evidence" => print_evidence_path(),
             "sleep" => sleep_worker(),
             "spawn-descendant" => spawn_descendant_worker(),
-            "spawn-escaped-descendant" => spawn_escaped_descendant_worker(),
+            "burst-output" => burst_output_worker(),
+            "spawn-escaped-descendant" => {
+                #[cfg(unix)]
+                spawn_escaped_descendant_worker();
+                #[cfg(not(unix))]
+                panic!("spawn-escaped-descendant requires Unix");
+            }
             other => panic!("unknown helper behavior: {other}"),
         }
     }
@@ -458,6 +511,22 @@ mod tests {
         thread::sleep(Duration::from_secs(10));
     }
 
+    fn burst_output_worker() {
+        let stdout = vec![BURST_STDOUT_BYTE; BURST_BYTES];
+        let stderr = vec![BURST_STDERR_BYTE; BURST_BYTES];
+        let mut stdout_writer = std::io::stdout().lock();
+        let mut stderr_writer = std::io::stderr().lock();
+
+        stdout_writer.write_all(b"stdout-burst-start\n").unwrap();
+        stdout_writer.write_all(&stdout).unwrap();
+        stdout_writer.write_all(b"\nstdout-burst-end\n").unwrap();
+        stdout_writer.flush().unwrap();
+        stderr_writer.write_all(b"stderr-burst-start\n").unwrap();
+        stderr_writer.write_all(&stderr).unwrap();
+        stderr_writer.write_all(b"\nstderr-burst-end\n").unwrap();
+        stderr_writer.flush().unwrap();
+    }
+
     fn print_evidence_path() {
         let configured_evidence_path = env::var_os(TEST_EVIDENCES_OUTPUT_PATH_ENV);
         let evidence_path = configured_evidence_path
@@ -466,19 +535,45 @@ mod tests {
         println!("evidence={}", evidence_path.to_string_lossy());
     }
 
+    fn burst_segment(start: &[u8], byte: u8, end: &[u8]) -> Vec<u8> {
+        let mut segment = Vec::with_capacity(start.len() + BURST_BYTES + end.len());
+        segment.extend_from_slice(start);
+        segment.resize(start.len() + BURST_BYTES, byte);
+        segment.extend_from_slice(end);
+        segment
+    }
+
     #[cfg(unix)]
     struct EscapedProcess(pid_t);
 
     #[cfg(unix)]
     impl EscapedProcess {
         fn from_pid_file(path: &Path) -> Self {
-            let pid = fs::read_to_string(path).unwrap().trim().parse().unwrap();
-            Self(pid)
+            Self(read_process_id(path))
         }
 
         fn is_running(&self) -> bool {
-            unsafe { kill(self.0, 0) == 0 }
+            process_is_present(self.0)
         }
+    }
+
+    #[cfg(unix)]
+    fn read_process_id(path: &Path) -> pid_t {
+        fs::read_to_string(path).unwrap().trim().parse().unwrap()
+    }
+
+    #[cfg(unix)]
+    fn process_is_present(pid: pid_t) -> bool {
+        unsafe { kill(pid, 0) == 0 }
+    }
+
+    #[cfg(unix)]
+    fn process_is_gone(pid: pid_t) -> bool {
+        if process_is_present(pid) {
+            return false;
+        }
+
+        io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
     }
 
     #[cfg(unix)]
