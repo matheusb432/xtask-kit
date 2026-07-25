@@ -148,6 +148,8 @@ enum WorkerOutcome {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use std::io;
     use std::{
         env,
         ffi::OsStr,
@@ -158,6 +160,8 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    #[cfg(unix)]
+    use libc::{SIGKILL, kill, pid_t, setsid};
     use tempfile::{Builder, TempDir};
 
     use super::execute;
@@ -247,7 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn timeout_terminates_descendant_that_retains_pipes() {
+    fn leader_exit_terminates_descendant_that_retains_output() {
         let temp = TempDir::new().unwrap();
         let artifact_root = temp.path().join(".artifacts");
         let descendant_pid_path = temp.path().join("descendant.pid");
@@ -267,9 +271,42 @@ mod tests {
 
         assert!(descendant_pid_path.is_file());
         assert!(elapsed < Duration::from_secs(5));
+        assert_eq!(report["status"], "pass");
+        assert_eq!(report["tests"][0]["status"], "pass");
+        assert!(!log.contains("timed out"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_returns_when_descendant_escapes_the_process_group() {
+        let temp = TempDir::new().unwrap();
+        let artifact_root = temp.path().join(".artifacts");
+        let descendant_pid_path = temp.path().join("escaped-descendant.pid");
+        let run = Run::new(
+            "escaped-descendant",
+            [
+                helper_test("escaped-descendant", "spawn-escaped-descendant")
+                    .env(HELPER_PID_PATH_ENV, descendant_pid_path.as_os_str())
+                    .timeout(Duration::from_millis(100)),
+            ],
+        )
+        .artifacts_path(&artifact_root);
+
+        let started = Instant::now();
+        let completed = execute(&run, |_| {}).unwrap();
+        let elapsed = started.elapsed();
+        let escaped_process = EscapedProcess::from_pid_file(&descendant_pid_path);
+        let report = serde_json::from_slice::<serde_json::Value>(&completed.json).unwrap();
+        let log =
+            fs::read_to_string(artifact_root.join("logs/tests/escaped-descendant.log")).unwrap();
+
+        assert!(elapsed < Duration::from_secs(2));
+        assert!(escaped_process.is_running());
         assert_eq!(report["status"], "fail");
         assert_eq!(report["tests"][0]["status"], "fail");
         assert!(log.contains("timed out"));
+
+        drop(escaped_process);
     }
 
     #[test]
@@ -280,7 +317,8 @@ mod tests {
             .tempdir_in(&runner_path)
             .unwrap();
         let temp_name = temp.path().file_name().unwrap().to_os_string();
-        let artifact_root = temp.path().join(".artifacts");
+        let artifact_relative_path = PathBuf::from(&temp_name).join(".artifacts");
+        let artifact_root = runner_path.join(&artifact_relative_path);
         let evidence_relative_path = PathBuf::from(&temp_name).join("evidence");
         let evidence_path = runner_path.join(&evidence_relative_path);
         let worker_path = temp.path().join("worker");
@@ -292,7 +330,7 @@ mod tests {
                 .accepts_evidences()
                 .current_dir(&worker_path)],
         )
-        .artifacts_path(&artifact_root)
+        .artifacts_path(artifact_relative_path)
         .evidences_output_path(Some(evidence_relative_path));
 
         let completed = execute(&run, |_| {}).unwrap();
@@ -325,6 +363,7 @@ mod tests {
             "evidence" => print_evidence_path(),
             "sleep" => sleep_worker(),
             "spawn-descendant" => spawn_descendant_worker(),
+            "spawn-escaped-descendant" => spawn_escaped_descendant_worker(),
             other => panic!("unknown helper behavior: {other}"),
         }
     }
@@ -377,6 +416,41 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[allow(
+        clippy::zombie_processes,
+        reason = "The test needs the leader to leave its descendant running."
+    )]
+    fn spawn_escaped_descendant_worker() {
+        use std::os::unix::process::CommandExt;
+
+        let descendant_pid_path = PathBuf::from(env::var_os(HELPER_PID_PATH_ENV).unwrap());
+        let mut command = Command::new(env::current_exe().unwrap());
+        command
+            .args(["--exact", "engine::tests::worker_entrypoint", "--nocapture"])
+            .env(HELPER_BEHAVIOR_ENV, "sleep")
+            .env(HELPER_PID_PATH_ENV, &descendant_pid_path);
+        unsafe {
+            command.pre_exec(|| {
+                if setsid() == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let _descendant = command.spawn().unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !descendant_pid_path.is_file() {
+            assert!(
+                Instant::now() < deadline,
+                "escaped descendant did not start"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        thread::sleep(Duration::from_secs(10));
+    }
+
     fn sleep_worker() {
         if let Some(descendant_pid_path) = env::var_os(HELPER_PID_PATH_ENV) {
             fs::write(descendant_pid_path, process::id().to_string()).unwrap();
@@ -390,5 +464,29 @@ mod tests {
             .as_deref()
             .unwrap_or(OsStr::new("absent"));
         println!("evidence={}", evidence_path.to_string_lossy());
+    }
+
+    #[cfg(unix)]
+    struct EscapedProcess(pid_t);
+
+    #[cfg(unix)]
+    impl EscapedProcess {
+        fn from_pid_file(path: &Path) -> Self {
+            let pid = fs::read_to_string(path).unwrap().trim().parse().unwrap();
+            Self(pid)
+        }
+
+        fn is_running(&self) -> bool {
+            unsafe { kill(self.0, 0) == 0 }
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for EscapedProcess {
+        fn drop(&mut self) {
+            unsafe {
+                kill(self.0, SIGKILL);
+            }
+        }
     }
 }
