@@ -26,6 +26,21 @@ pub(super) struct CompletedRun {
     pub(super) json: Vec<u8>,
 }
 
+impl CompletedRun {
+    pub(super) fn result(&self) -> Result<(), Error> {
+        let failed = self
+            .tests
+            .iter()
+            .filter(|test| test.status == Status::Fail)
+            .count();
+        if failed == 0 {
+            Ok(())
+        } else {
+            Err(Error::tests_failed(failed))
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Report {
     scope: String,

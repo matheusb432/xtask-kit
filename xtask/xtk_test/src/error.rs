@@ -16,7 +16,6 @@ enum ErrorKind {
         #[source]
         source: std::io::Error,
     },
-    #[allow(dead_code, reason = "Reserved for aggregate test failures.")]
     #[error("{failed} test process(es) failed")]
     TestsFailed { failed: usize },
     #[error("{0}")]
@@ -42,5 +41,9 @@ impl Error {
 
     pub(super) fn runner(message: impl Into<String>) -> Self {
         Self(ErrorKind::Runner(message.into()))
+    }
+
+    pub(super) fn tests_failed(failed: usize) -> Self {
+        Self(ErrorKind::TestsFailed { failed })
     }
 }

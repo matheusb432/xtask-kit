@@ -17,7 +17,7 @@ use crate::{
 
 const RECEIVE_POLL_INTERVAL: Duration = Duration::from_millis(250);
 
-pub(super) fn execute(run: &Run, completed: impl Fn(usize)) -> Result<CompletedRun, Error> {
+pub(super) fn execute(run: &Run, mut completed: impl FnMut(usize)) -> Result<CompletedRun, Error> {
     let artifact_paths = ArtifactPaths::from_run(run)?;
     let logs_path = artifact_paths.logs_path();
     fs::create_dir_all(&logs_path).map_err(|error| Error::io("create", &logs_path, error))?;
