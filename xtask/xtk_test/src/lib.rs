@@ -35,7 +35,7 @@ impl Run {
             &stderr,
             stdout_terminal,
             stderr_terminal,
-            terminal_width(),
+            output::TerminalDimensions::live_stderr(),
         )
     }
 
@@ -45,7 +45,7 @@ impl Run {
         stderr: &output::SharedWriter,
         stdout_terminal: bool,
         stderr_terminal: bool,
-        stderr_width: u16,
+        stderr_dimensions: output::TerminalDimensions,
     ) -> Result<(), Error> {
         self.validate()?;
 
@@ -61,8 +61,12 @@ impl Run {
         }
 
         let started = std::time::Instant::now();
-        let mut progress =
-            progress::RunProgress::start(&self, stderr.clone(), stderr_terminal, stderr_width)?;
+        let mut progress = progress::RunProgress::start(
+            &self,
+            stderr.clone(),
+            stderr_terminal,
+            stderr_dimensions,
+        )?;
         let mut progress_error = None;
         let verbose_stderr = self.verbose.then_some(stderr);
         let execution = engine::execute(&self, verbose_stderr, |completed| {
@@ -119,17 +123,12 @@ fn flush(writer: &output::SharedWriter, output: &'static str) -> Result<(), Erro
         .map_err(|error| Error::io("flush", output, error))
 }
 
-fn terminal_width() -> u16 {
-    std::env::var("COLUMNS")
-        .ok()
-        .and_then(|width| width.parse().ok())
-        .filter(|width: &u16| *width > 0)
-        .unwrap_or(80)
-}
-
 #[cfg(test)]
 mod tests {
-    use std::{env, fs};
+    use std::{
+        env, fs,
+        io::{self, Write},
+    };
 
     use tempfile::TempDir;
 
@@ -253,6 +252,24 @@ mod tests {
         assert!(stderr.contains("\x1b[31mall 1/1 fail\x1b[0m"));
     }
 
+    #[test]
+    fn interactive_writer_error_returns_from_execute() {
+        let temp = TempDir::new().unwrap();
+        let (stdout, _) = crate::output::shared_buffer();
+        let stderr = crate::output::SharedWriter::new(ActiveUpdateFailureWriter);
+        let result = Run::new("all", [helper_test("unit", "evidence")])
+            .artifacts_path(temp.path())
+            .execute_with_writers(
+                &stdout,
+                &stderr,
+                false,
+                true,
+                crate::output::TerminalDimensions::fixed(80),
+            );
+
+        assert!(result.is_err());
+    }
+
     fn execute_with_writers(run: Run) -> (Result<(), crate::Error>, String, String) {
         execute_with_writers_with_terminal(run, false, false, 80)
     }
@@ -270,7 +287,7 @@ mod tests {
             &stderr,
             stdout_terminal,
             stderr_terminal,
-            stderr_width,
+            crate::output::TerminalDimensions::fixed(stderr_width),
         );
 
         (
@@ -284,5 +301,24 @@ mod tests {
         Test::new(label, env::current_exe().unwrap().into_os_string())
             .args(["--exact", "engine::tests::worker_entrypoint", "--nocapture"])
             .env(HELPER_BEHAVIOR_ENV, behavior)
+    }
+
+    struct ActiveUpdateFailureWriter;
+
+    impl Write for ActiveUpdateFailureWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if bytes
+                .windows(b"all 1/1 estimating...".len())
+                .any(|window| window == b"all 1/1 estimating...")
+            {
+                Err(io::Error::other("active update write failure"))
+            } else {
+                Ok(bytes.len())
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
     }
 }

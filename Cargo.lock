@@ -1599,6 +1599,7 @@ name = "xtk_test"
 version = "0.1.0"
 dependencies = [
  "command-group",
+ "console",
  "indicatif",
  "libc",
  "serde",

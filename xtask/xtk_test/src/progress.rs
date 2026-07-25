@@ -9,7 +9,7 @@ use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 
 use crate::{
     Error, Run,
-    output::{SharedWriter, WriterTerminal},
+    output::{SharedWriter, TerminalDimensions, WriterTerminal},
     report::Status,
 };
 
@@ -33,7 +33,7 @@ impl RunProgress {
         run: &Run,
         stderr: SharedWriter,
         stderr_terminal: bool,
-        stderr_width: u16,
+        dimensions: impl Into<TerminalDimensions>,
     ) -> Result<Self, Error> {
         let labels = run
             .tests
@@ -42,12 +42,13 @@ impl RunProgress {
             .collect::<Vec<_>>();
         let display_scope = display_scope(&run.scope, &labels);
         let estimate = History::load(&history_path(run)).estimate();
+        let dimensions = dimensions.into();
         let active = if stderr_terminal && !run.verbose {
             let bar = ProgressBar::with_draw_target(
                 estimate.map(duration_ms),
-                ProgressDrawTarget::term_like(Box::new(WriterTerminal::new(
+                ProgressDrawTarget::term_like(Box::new(WriterTerminal::with_dimensions(
                     stderr.clone(),
-                    stderr_width,
+                    dimensions,
                 ))),
             );
             bar.set_style(
@@ -95,23 +96,31 @@ impl RunProgress {
                 &active_line(&self.display_scope, completed, self.total, remaining, false),
             )?;
         }
-        Ok(())
+        self.output_result()
     }
 
     pub(super) fn finish(mut self, status: Status) -> Result<(), Error> {
         if let Some(bar) = self.active.take() {
             bar.finish_and_clear();
+            self.output_result()?;
         }
         write_progress_line(
             &self.stderr,
             &complete_line(&self.display_scope, self.total, status, self.terminal),
         )?;
+        self.output_result()?;
         Ok(())
     }
 
     fn remaining(&self) -> Option<Duration> {
         self.estimate
             .map(|estimate| estimate.saturating_sub(self.started.elapsed()))
+    }
+
+    fn output_result(&self) -> Result<(), Error> {
+        self.stderr
+            .take_error()
+            .map_or(Ok(()), |error| Err(Error::io("render", "stderr", error)))
     }
 }
 
@@ -264,12 +273,20 @@ impl History {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, time::Duration};
+    use std::{
+        fs,
+        io::{self, Write},
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+        time::Duration,
+    };
 
     use tempfile::TempDir;
 
     use super::{History, RunProgress, active_line, complete_line, display_scope};
-    use crate::{Run, Test, output, report::Status};
+    use crate::{Run, Test, output, output::SharedWriter, report::Status};
 
     #[test]
     fn renders_plain_progress_words() {
@@ -355,6 +372,35 @@ mod tests {
         assert!(!visible.contains(&format!("=> {message}")));
     }
 
+    #[test]
+    fn first_interactive_draw_does_not_move_above_its_origin() {
+        let (stderr, bytes) = output::shared_buffer();
+        stderr.write_all(b"sentinel\n").unwrap();
+        let _progress = RunProgress::start(&run(), stderr, true, 80).unwrap();
+
+        let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
+        let draw = output.strip_prefix("sentinel\n").unwrap();
+        assert!(!draw.contains("\x1b[0A"));
+    }
+
+    #[test]
+    fn reports_a_writer_error_from_a_dynamic_progress_update() {
+        let (stderr, writes_fail, _) = switch_writer();
+        let mut progress = RunProgress::start(&run(), stderr, true, 80).unwrap();
+        writes_fail.store(true, Ordering::Relaxed);
+
+        assert!(progress.update(1).is_err());
+    }
+
+    #[test]
+    fn reports_a_flush_error_while_clearing_the_final_progress_bar() {
+        let (stderr, _, flushes_fail) = switch_writer();
+        let progress = RunProgress::start(&run(), stderr, true, 80).unwrap();
+        flushes_fail.store(true, Ordering::Relaxed);
+
+        assert!(progress.finish(Status::Pass).is_err());
+    }
+
     fn run() -> Run {
         Run::new(
             "all",
@@ -371,6 +417,39 @@ mod tests {
         fs::create_dir_all(timing_path.parent().unwrap()).unwrap();
         fs::write(timing_path, "1000\n").unwrap();
         run().artifacts_path(temp.path())
+    }
+
+    fn switch_writer() -> (SharedWriter, Arc<AtomicBool>, Arc<AtomicBool>) {
+        let writes_fail = Arc::new(AtomicBool::new(false));
+        let flushes_fail = Arc::new(AtomicBool::new(false));
+        let writer = SwitchWriter {
+            writes_fail: Arc::clone(&writes_fail),
+            flushes_fail: Arc::clone(&flushes_fail),
+        };
+        (SharedWriter::new(writer), writes_fail, flushes_fail)
+    }
+
+    struct SwitchWriter {
+        writes_fail: Arc<AtomicBool>,
+        flushes_fail: Arc<AtomicBool>,
+    }
+
+    impl Write for SwitchWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.writes_fail.load(Ordering::Relaxed) {
+                Err(io::Error::other("dynamic write failure"))
+            } else {
+                Ok(bytes.len())
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            if self.flushes_fail.load(Ordering::Relaxed) {
+                Err(io::Error::other("finish flush failure"))
+            } else {
+                Ok(())
+            }
+        }
     }
 
     fn without_ansi(output: &str) -> String {
