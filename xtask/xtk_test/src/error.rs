@@ -9,7 +9,6 @@ pub struct Error(#[from] ErrorKind);
 enum ErrorKind {
     #[error("{0}")]
     Configuration(String),
-    #[allow(dead_code, reason = "Reserved for test-process failures.")]
     #[error("{action} `{path}`: {source}")]
     Io {
         action: &'static str,
@@ -20,10 +19,28 @@ enum ErrorKind {
     #[allow(dead_code, reason = "Reserved for aggregate test failures.")]
     #[error("{failed} test process(es) failed")]
     TestsFailed { failed: usize },
+    #[error("{0}")]
+    Runner(String),
 }
 
 impl Error {
     pub(super) fn configuration(message: impl Into<String>) -> Self {
         Self(ErrorKind::Configuration(message.into()))
+    }
+
+    pub(super) fn io(
+        action: &'static str,
+        path: impl Into<PathBuf>,
+        source: std::io::Error,
+    ) -> Self {
+        Self(ErrorKind::Io {
+            action,
+            path: path.into(),
+            source,
+        })
+    }
+
+    pub(super) fn runner(message: impl Into<String>) -> Self {
+        Self(ErrorKind::Runner(message.into()))
     }
 }

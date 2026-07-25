@@ -1,6 +1,21 @@
+#[allow(
+    dead_code,
+    reason = "The private execution module has only test callers."
+)]
+mod capture;
 mod definition;
+#[allow(
+    dead_code,
+    reason = "The private execution module has only test callers."
+)]
+mod engine;
 mod error;
 mod manifest;
+#[allow(
+    dead_code,
+    reason = "The private execution module has only test callers."
+)]
+mod report;
 
 pub use definition::{Run, Test};
 pub use error::Error;

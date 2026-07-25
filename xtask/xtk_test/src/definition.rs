@@ -4,16 +4,15 @@ use crate::{SummaryParser, error::Error, manifest};
 
 /// Defines a test command.
 pub struct Test {
-    label: String,
-    #[allow(dead_code, reason = "Execution reads the configured program.")]
-    program: OsString,
-    arguments: Vec<OsString>,
-    arguments_verbose: Vec<OsString>,
-    current_dir: Option<PathBuf>,
-    environment: Vec<(OsString, OsString)>,
-    summary_parser: Option<SummaryParser>,
-    accepts_evidences: bool,
-    timeout: Duration,
+    pub(super) label: String,
+    pub(super) program: OsString,
+    pub(super) arguments: Vec<OsString>,
+    pub(super) arguments_verbose: Vec<OsString>,
+    pub(super) current_dir: Option<PathBuf>,
+    pub(super) environment: Vec<(OsString, OsString)>,
+    pub(super) summary_parser: Option<SummaryParser>,
+    pub(super) accepts_evidences: bool,
+    pub(super) timeout: Duration,
 }
 
 impl Test {
@@ -102,13 +101,12 @@ impl Test {
 
 /// Groups test definitions for one run.
 pub struct Run {
-    #[allow(dead_code, reason = "Execution renders the configured scope.")]
-    scope: String,
-    tests: Vec<Test>,
-    verbose: bool,
-    json: bool,
-    artifacts_path: PathBuf,
-    evidences_output_path: Option<PathBuf>,
+    pub(super) scope: String,
+    pub(super) tests: Vec<Test>,
+    pub(super) verbose: bool,
+    pub(super) json: bool,
+    pub(super) artifacts_path: PathBuf,
+    pub(super) evidences_output_path: Option<PathBuf>,
 }
 
 impl Run {
@@ -169,7 +167,7 @@ impl Run {
         Ok(self)
     }
 
-    fn validate(&self) -> Result<(), Error> {
+    pub(super) fn validate(&self) -> Result<(), Error> {
         validate_tests(&self.tests)?;
         if self.evidences_output_path.is_some()
             && !self.tests.iter().any(|test| test.accepts_evidences)
