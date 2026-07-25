@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["e2e", "xtask"]
+members = ["e2e", "examples/web", "xtask"]
 exclude = ["template"]
 
 [workspace.package]
@@ -8,6 +8,7 @@ edition = "2024"
 rust-version = "1.97"
 
 [workspace.dependencies]
+actix-web = { version = "4.14.0", default-features = false, features = ["macros"] }
 anyhow = "1.0.103"
 assert_cmd = "2.2.2"
 clap = { version = "4.6.2", features = ["derive"] }

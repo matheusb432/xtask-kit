@@ -1,5 +1,8 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
+# Example web application.
+mod web 'just/web.justfile'
+
 _default:
     @just --list --unsorted
 
