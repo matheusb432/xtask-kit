@@ -115,7 +115,7 @@ impl ActiveProgress {
                 ProgressDrawTarget::stderr_with_hz(4),
             );
             bar.set_style(
-                ProgressStyle::with_template("{spinner:.cyan} [{wide_bar:.cyan/blue}] {msg}")
+                ProgressStyle::with_template("{spinner:.cyan} [{bar:40.cyan/blue}] {msg}")
                     .expect("progress template is valid")
                     .progress_chars("=> "),
             );
