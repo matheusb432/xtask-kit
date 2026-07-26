@@ -56,6 +56,8 @@ impl HostRepo {
             root.join("justfile"),
             format!("set shell := [\"bash\", \"-eu\", \"-o\", \"pipefail\", \"-c\"]\n\n{snippet}"),
         )?;
+        let gitignore = fs::read_to_string(crate_directory.join("gitignore.snippet"))?;
+        fs::write(root.join(".gitignore"), gitignore)?;
 
         Ok(Self { dir: directory })
     }

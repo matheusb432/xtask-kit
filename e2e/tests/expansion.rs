@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use xtask_kit_e2e::{host_repo::HostRepo, run};
 
 const MANIFEST_ENTRIES_WORKSPACE: &[&str] = &[
@@ -85,5 +85,32 @@ fn template_expands_clean_and_generated_tests_pass() -> Result<()> {
         &[],
     )?
     .expect_success()?;
+    Ok(())
+}
+
+#[test]
+fn generated_host_ignores_test_artifacts() -> Result<()> {
+    let host = HostRepo::scaffold("ignore")?;
+    let artifact = host.root().join(".artifacts/e2e/report.json");
+    fs::create_dir_all(artifact.parent().expect("artifact has a parent"))?;
+    fs::write(&artifact, "{}")?;
+
+    run::run_in(host.root(), "git", &["init", "--quiet"], &[])?.expect_success()?;
+    let ignored = run::run_in(
+        host.root(),
+        "git",
+        &[
+            "check-ignore",
+            "--quiet",
+            "--",
+            ".artifacts/e2e/report.json",
+        ],
+        &[],
+    )?;
+    ensure!(
+        ignored.succeeded,
+        "generated host does not ignore test artifacts:\n{}",
+        ignored.stderr
+    );
     Ok(())
 }

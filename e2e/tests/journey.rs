@@ -155,5 +155,22 @@ fn assert_json_evidence(root: &Path, json_run: &CommandExecution) -> Result<()> 
         evidence_report == json_run.stdout.as_bytes(),
         "evidence report differs from JSON stdout"
     );
+    run::run_in(root, "git", &["init", "--quiet"], &[])?.expect_success()?;
+    let ignored = run::run_in(
+        root,
+        "git",
+        &[
+            "check-ignore",
+            "--quiet",
+            "--",
+            ".artifacts/e2e/report.json",
+        ],
+        &[],
+    )?;
+    ensure!(
+        ignored.succeeded,
+        "generated host does not ignore test artifacts:\n{}",
+        ignored.stderr
+    );
     Ok(())
 }
