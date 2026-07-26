@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use clap::{Args, ValueEnum};
-use xtk_test::Run;
+use xtk_test::{Run, RunConfig};
 
 use crate::project;
 
@@ -64,6 +64,7 @@ fn run_scope(scope: Scope, verbose: bool, json: bool, evidences: bool) -> Result
     let (scope, tests) = selected_tests(scope);
 
     Run::new(scope, tests)
+        .config(RunConfig::default())
         .verbose(verbose)
         .json(json)
         .evidences_from_cargo_manifest(evidences, include_str!("../../Cargo.toml"))?

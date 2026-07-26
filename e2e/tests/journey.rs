@@ -83,13 +83,17 @@ fn assert_human_test_run(root: &Path, test_run: &CommandExecution) -> Result<()>
         .filter(|line| line.starts_with("all["))
         .collect::<Vec<_>>();
     ensure!(
-        progress_lines
-            == [
-                "all[unit,e2e] 0/2 estimating...",
-                "all[unit,e2e] 1/2 estimating...",
-                "all[unit,e2e] 2/2 estimating...",
-                "all[unit,e2e] 2/2 pass",
-            ],
+        progress_lines.len() == 4,
+        "unexpected progress lines: {progress_lines:?}"
+    );
+    for (line, completed) in progress_lines[..3].iter().zip(0..=2) {
+        ensure!(
+            line.starts_with(&format!("all[unit,e2e] {completed}/2 running ")),
+            "unexpected progress lines: {progress_lines:?}"
+        );
+    }
+    ensure!(
+        progress_lines[3] == "all[unit,e2e] 2/2 pass",
         "unexpected progress lines: {progress_lines:?}"
     );
     ensure!(

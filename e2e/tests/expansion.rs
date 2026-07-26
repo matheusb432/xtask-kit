@@ -13,7 +13,7 @@ const MANIFEST_ENTRIES_WORKSPACE: &[&str] = &[
     "clap = { workspace = true }",
     "clap-cargo = { workspace = true }",
     "predicates = { workspace = true }",
-    "xtk_test = { git = \"ssh://git@github.com/matheusb432/xtk-test.git\", tag = \"v0.1.0\" }",
+    "xtk_test = { git = \"ssh://git@github.com/matheusb432/xtk-test.git\", tag = \"v0.1.1\" }",
     "[lints]\nworkspace = true",
 ];
 
