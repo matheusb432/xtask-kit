@@ -16,8 +16,7 @@ use crate::{
 
 const HISTORY_LIMIT: usize = 5;
 const HISTORY_READ_BYTES_MAX: usize = 4 * 1024;
-const PROGRESS_TEMPLATE: &str =
-    "\x1b[38;2;242;133;0m{wide_bar:.#F28500/#F28500}\x1b[0m {msg:.white}";
+const PROGRESS_BAR_WIDTH_MAX: usize = 24;
 
 pub(super) struct RunProgress {
     display_scope: String,
@@ -26,6 +25,7 @@ pub(super) struct RunProgress {
     started: Instant,
     rendered: Option<usize>,
     terminal: bool,
+    dimensions: TerminalDimensions,
     stderr: SharedWriter,
     active: Option<ProgressBar>,
 }
@@ -50,13 +50,8 @@ impl RunProgress {
                 estimate.map(duration_ms),
                 ProgressDrawTarget::term_like(Box::new(WriterTerminal::with_dimensions(
                     stderr.clone(),
-                    dimensions,
+                    dimensions.clone(),
                 ))),
-            );
-            bar.set_style(
-                ProgressStyle::with_template(progress_template())
-                    .expect("progress template is valid")
-                    .progress_chars("=> "),
             );
             Some(bar)
         } else {
@@ -70,6 +65,7 @@ impl RunProgress {
             started: Instant::now(),
             rendered: None,
             terminal: stderr_terminal,
+            dimensions,
             stderr,
             active,
         };
@@ -80,16 +76,15 @@ impl RunProgress {
     pub(super) fn update(&mut self, completed: usize) -> Result<(), Error> {
         let remaining = self.remaining();
         if let Some(bar) = &self.active {
+            let message = active_line(&self.display_scope, completed, self.total, remaining, true);
+            bar.set_style(progress_style(progress_bar_width(
+                &message,
+                self.dimensions.width(),
+            )));
+            bar.set_message(message);
             if let Some(estimate) = self.estimate {
                 bar.set_position(duration_ms(self.started.elapsed()).min(duration_ms(estimate)));
             }
-            bar.set_message(active_line(
-                &self.display_scope,
-                completed,
-                self.total,
-                remaining,
-                true,
-            ));
             bar.tick();
         } else if self.rendered != Some(completed) {
             self.rendered = Some(completed);
@@ -204,8 +199,25 @@ pub(super) fn complete_line(scope: &str, total: usize, status: Status, color: bo
     paint(&format!("{scope} {total}/{total} {word}"), code, color)
 }
 
-pub(super) const fn progress_template() -> &'static str {
-    PROGRESS_TEMPLATE
+fn progress_bar_width(message: &str, terminal_width: u16) -> usize {
+    usize::from(terminal_width)
+        .saturating_sub(console::measure_text_width(message).saturating_add(1))
+        .min(PROGRESS_BAR_WIDTH_MAX)
+}
+
+fn progress_style(bar_width: usize) -> ProgressStyle {
+    let template = if bar_width == 0 {
+        "{msg:.white}".to_string()
+    } else {
+        let open = '{';
+        let close = '}';
+        format!(
+            "\x1b[38;2;242;133;0m{open}bar:{bar_width}.#F28500/#F28500{close}\x1b[0m {open}msg:.white{close}"
+        )
+    };
+    ProgressStyle::with_template(&template)
+        .expect("progress template is valid")
+        .progress_chars("=> ")
 }
 
 fn format_remaining(remaining: Duration) -> String {
@@ -463,7 +475,18 @@ mod tests {
         let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
         let visible = without_ansi(&output);
         assert!(visible.contains(message));
-        assert!(!visible.contains(&format!("=> {message}")));
+        assert_eq!(rendered_bar_width(&visible, message), 0);
+    }
+
+    #[test]
+    fn caps_the_interactive_bar_at_24_columns() {
+        let (stderr, bytes) = output::shared_buffer();
+        let message = "all[unit,web,e2e] 0/3 estimating...";
+        let _progress = RunProgress::start(&run(), stderr, true, 120).unwrap();
+
+        let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
+        let visible = without_ansi(&output);
+        assert_eq!(rendered_bar_width(&visible, message), 24);
     }
 
     #[test]
@@ -613,5 +636,15 @@ mod tests {
             }
         }
         visible
+    }
+
+    fn rendered_bar_width(output: &str, message: &str) -> usize {
+        let message_start = output.find(message).unwrap();
+        output[..message_start]
+            .chars()
+            .rev()
+            .take_while(|character| *character == ' ')
+            .count()
+            .saturating_sub(1)
     }
 }

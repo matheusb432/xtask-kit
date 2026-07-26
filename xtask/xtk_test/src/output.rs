@@ -127,6 +127,10 @@ impl TerminalDimensions {
             Self::LiveStderr(terminal) => terminal.size_checked().unwrap_or(TERMINAL_SIZE_FALLBACK),
         }
     }
+
+    pub(super) fn width(&self) -> u16 {
+        self.size().1
+    }
 }
 
 impl From<u16> for TerminalDimensions {
