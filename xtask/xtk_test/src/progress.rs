@@ -17,6 +17,7 @@ use crate::{
 const HISTORY_LIMIT: usize = 5;
 const HISTORY_READ_BYTES_MAX: usize = 4 * 1024;
 const PROGRESS_BAR_WIDTH_MAX: usize = 24;
+const PROGRESS_BAR_DELIMITER_WIDTH: usize = 2;
 
 pub(super) struct RunProgress {
     display_scope: String,
@@ -200,9 +201,14 @@ pub(super) fn complete_line(scope: &str, total: usize, status: Status, color: bo
 }
 
 fn progress_bar_width(message: &str, terminal_width: u16) -> usize {
-    usize::from(terminal_width)
+    let width = usize::from(terminal_width)
         .saturating_sub(console::measure_text_width(message).saturating_add(1))
-        .min(PROGRESS_BAR_WIDTH_MAX)
+        .min(PROGRESS_BAR_WIDTH_MAX);
+    if width > PROGRESS_BAR_DELIMITER_WIDTH {
+        width
+    } else {
+        0
+    }
 }
 
 fn progress_style(bar_width: usize) -> ProgressStyle {
@@ -211,8 +217,9 @@ fn progress_style(bar_width: usize) -> ProgressStyle {
     } else {
         let open = '{';
         let close = '}';
+        let inner_width = bar_width - PROGRESS_BAR_DELIMITER_WIDTH;
         format!(
-            "\x1b[38;2;242;133;0m{open}bar:{bar_width}.#F28500/#F28500{close}\x1b[0m {open}msg:.white{close}"
+            "\x1b[38;2;242;133;0m[{open}bar:{inner_width}.#F28500/#F28500{close}]\x1b[0m {open}msg:.white{close}"
         )
     };
     ProgressStyle::with_template(&template)
@@ -442,7 +449,7 @@ mod tests {
 
         let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
         assert!(output.contains("\x1b[37m"), "{output:?}");
-        assert!(output.contains("\x1b[38;2;242;133;0m="));
+        assert!(output.contains("\x1b[38;2;242;133;0m[="));
         assert!(output.contains("\x1b[32mall[unit,web,e2e] 3/3 pass\x1b[0m"));
         assert!(output.contains("\x1b[31mall[unit,web,e2e] 3/3 fail\x1b[0m"));
         assert!(output.contains("all[unit,web,e2e] 0/3 estimating..."));
@@ -475,18 +482,37 @@ mod tests {
         let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
         let visible = without_ansi(&output);
         assert!(visible.contains(message));
-        assert_eq!(rendered_bar_width(&visible, message), 0);
+        assert!(rendered_bar(&visible, message).is_empty());
     }
 
     #[test]
-    fn caps_the_interactive_bar_at_24_columns() {
+    fn delimits_the_24_column_interactive_bar() {
         let (stderr, bytes) = output::shared_buffer();
         let message = "all[unit,web,e2e] 0/3 estimating...";
         let _progress = RunProgress::start(&run(), stderr, true, 120).unwrap();
 
         let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
         let visible = without_ansi(&output);
-        assert_eq!(rendered_bar_width(&visible, message), 24);
+        let bar = rendered_bar(&visible, message);
+        assert_eq!(bar.chars().count(), 24);
+        assert!(bar.starts_with('['));
+        assert!(bar.ends_with(']'));
+    }
+
+    #[test]
+    fn renders_only_complete_delimited_bars_at_the_width_boundary() {
+        let message = "all[unit,web,e2e] 0/3 estimating...";
+        let message_width = u16::try_from(message.len()).unwrap();
+
+        for (available_width, expected_bar) in [(2, ""), (3, "[ ]")] {
+            let (stderr, bytes) = output::shared_buffer();
+            let terminal_width = message_width + 1 + available_width;
+            let _progress = RunProgress::start(&run(), stderr, true, terminal_width).unwrap();
+            let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
+            let visible = without_ansi(&output);
+
+            assert_eq!(rendered_bar(&visible, message), expected_bar);
+        }
     }
 
     #[test]
@@ -638,13 +664,14 @@ mod tests {
         visible
     }
 
-    fn rendered_bar_width(output: &str, message: &str) -> usize {
+    fn rendered_bar<'output>(output: &'output str, message: &str) -> &'output str {
         let message_start = output.find(message).unwrap();
-        output[..message_start]
-            .chars()
-            .rev()
-            .take_while(|character| *character == ' ')
-            .count()
-            .saturating_sub(1)
+        let prefix = output[..message_start].rsplit(['\r', '\n']).next().unwrap();
+        if prefix.is_empty() {
+            return prefix;
+        }
+        prefix
+            .strip_suffix(' ')
+            .expect("rendered bar is separated from its message")
     }
 }
