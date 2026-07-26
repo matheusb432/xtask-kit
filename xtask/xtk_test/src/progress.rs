@@ -1,6 +1,7 @@
 use std::{
     collections::VecDeque,
-    fs,
+    fs::{self, File},
+    io::{Read, Seek, SeekFrom},
     path::Path,
     time::{Duration, Instant},
 };
@@ -14,6 +15,7 @@ use crate::{
 };
 
 const HISTORY_LIMIT: usize = 5;
+const HISTORY_READ_BYTES_MAX: usize = 4 * 1024;
 const PROGRESS_TEMPLATE: &str =
     "\x1b[38;2;242;133;0m{wide_bar:.#F28500/#F28500}\x1b[0m {msg:.white}";
 
@@ -41,7 +43,7 @@ impl RunProgress {
             .map(|test| test.label.clone())
             .collect::<Vec<_>>();
         let display_scope = display_scope(&run.scope, &labels);
-        let estimate = History::load(&history_path(run)).estimate();
+        let estimate = History::load_best_effort(&history_path(run)).estimate();
         let dimensions = dimensions.into();
         let active = if stderr_terminal && !run.verbose {
             let bar = ProgressBar::with_draw_target(
@@ -155,9 +157,9 @@ fn write_progress_line(stderr: &SharedWriter, line: &str) -> Result<(), Error> {
 
 pub(super) fn record_success(run: &Run, elapsed: Duration) {
     let path = history_path(run);
-    let mut history = History::load(&path);
+    let mut history = History::load_best_effort(&path);
     history.record(elapsed);
-    history.save(&path);
+    history.save_best_effort(&path);
 }
 
 fn history_path(run: &Run) -> std::path::PathBuf {
@@ -221,8 +223,38 @@ pub(super) struct History {
 }
 
 impl History {
-    pub(super) fn load(path: &Path) -> Self {
-        fs::read_to_string(path).map_or_else(|_| Self::default(), |text| Self::parse(&text))
+    pub(super) fn load_best_effort(path: &Path) -> Self {
+        let Ok(mut file) = File::open(path) else {
+            return Self::default();
+        };
+        let Ok(file_length) = file.metadata().map(|metadata| metadata.len()) else {
+            return Self::default();
+        };
+        let read_length = file_length.min(HISTORY_READ_BYTES_MAX as u64);
+        let read_start = file_length.saturating_sub(read_length);
+        let leading_partial = if read_start == 0 {
+            false
+        } else {
+            let mut byte = [0];
+            if file
+                .seek(SeekFrom::Start(read_start - 1))
+                .and_then(|_| file.read_exact(&mut byte))
+                .is_err()
+            {
+                return Self::default();
+            }
+            byte[0] != b'\n'
+        };
+        if file.seek(SeekFrom::Start(read_start)).is_err() {
+            return Self::default();
+        }
+
+        let mut tail = Vec::with_capacity(usize::try_from(read_length).unwrap_or_default());
+        if file.take(read_length).read_to_end(&mut tail).is_err() {
+            return Self::default();
+        }
+
+        Self::parse_tail(&tail, leading_partial)
     }
 
     pub(super) fn parse(text: &str) -> Self {
@@ -253,7 +285,7 @@ impl History {
         self.record_ms(elapsed_ms);
     }
 
-    pub(super) fn save(&self, path: &Path) {
+    pub(super) fn save_best_effort(&self, path: &Path) {
         let Some(parent) = path.parent() else {
             return;
         };
@@ -276,6 +308,21 @@ impl History {
         self.samples.push_back(sample);
     }
 
+    fn parse_tail(tail: &[u8], leading_partial: bool) -> Self {
+        let tail = if leading_partial {
+            let Some(line_end) = tail.iter().position(|byte| *byte == b'\n') else {
+                return Self::default();
+            };
+            &tail[line_end + 1..]
+        } else {
+            tail
+        };
+        let Ok(text) = std::str::from_utf8(tail) else {
+            return Self::default();
+        };
+        Self::parse(text)
+    }
+
     #[cfg(test)]
     fn samples(&self) -> Vec<u64> {
         self.samples.iter().copied().collect()
@@ -296,7 +343,9 @@ mod tests {
 
     use tempfile::TempDir;
 
-    use super::{History, RunProgress, active_line, complete_line, display_scope};
+    use super::{
+        HISTORY_READ_BYTES_MAX, History, RunProgress, active_line, complete_line, display_scope,
+    };
     use crate::{Run, Test, output, output::SharedWriter, report::Status};
 
     #[test]
@@ -330,6 +379,19 @@ mod tests {
 
         assert_eq!(history.samples(), [7000, 3000, 5000, 9000, 11000]);
         assert_eq!(history.estimate(), Some(Duration::from_secs(7)));
+    }
+
+    #[test]
+    fn loads_the_latest_five_samples_from_a_bounded_valid_tail() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("history.txt");
+        let mut file = vec![b'\xff'; HISTORY_READ_BYTES_MAX + 1];
+        file.extend_from_slice(b"\n100\n200\n300\n400\n500\n600\n700\n");
+        fs::write(&path, file).unwrap();
+
+        let history = History::load_best_effort(&path);
+
+        assert_eq!(history.samples(), [300, 400, 500, 600, 700]);
     }
 
     #[test]

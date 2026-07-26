@@ -21,14 +21,10 @@ pub(super) struct OutputSpools {
 
 impl OutputSpools {
     pub(super) fn new(log_path: &Path) -> io::Result<Self> {
-        let stdout = SpoolReader::create(log_path, "stdout")?;
-        let stderr = match SpoolReader::create(log_path, "stderr") {
-            Ok(stderr) => stderr,
-            Err(error) => {
-                let _ = fs::remove_file(stdout.into_path());
-                return Err(error);
-            }
-        };
+        let (stdout, stderr) = create_spool_pair(
+            |stream| SpoolReader::create(log_path, stream),
+            |stdout| fs::remove_file(stdout.into_path()),
+        )?;
 
         Ok(Self { stdout, stderr })
     }
@@ -57,6 +53,28 @@ impl OutputSpools {
             (Some(error), None) | (None, Some(error)) => Err(error),
             (Some(stdout), Some(stderr)) => Err(format!("{stdout}; {stderr}")),
         }
+    }
+}
+
+fn create_spool_pair<T>(
+    mut create: impl FnMut(&str) -> io::Result<T>,
+    rollback_stdout: impl FnOnce(T) -> io::Result<()>,
+) -> io::Result<(T, T)> {
+    let stdout = create("stdout")?;
+    let stderr = match create("stderr") {
+        Ok(stderr) => stderr,
+        Err(error) => return Err(with_stdout_rollback_context(error, rollback_stdout(stdout))),
+    };
+    Ok((stdout, stderr))
+}
+
+fn with_stdout_rollback_context(error: io::Error, rollback: io::Result<()>) -> io::Error {
+    match rollback {
+        Ok(()) => error,
+        Err(rollback_error) => io::Error::new(
+            error.kind(),
+            format!("{error}; failed to remove stdout test output spool: {rollback_error}"),
+        ),
     }
 }
 
@@ -147,4 +165,33 @@ fn remove_spool(path: &Path) -> Result<(), String> {
             path.display()
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::create_spool_pair;
+
+    #[test]
+    fn preserves_stderr_creation_error_when_stdout_rollback_fails() {
+        let error = create_spool_pair(
+            |stream| match stream {
+                "stdout" => Ok(()),
+                "stderr" => Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "stderr spool creation failed",
+                )),
+                _ => unreachable!(),
+            },
+            |()| Err(io::Error::other("stdout spool rollback failed")),
+        )
+        .unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            error.to_string(),
+            "stderr spool creation failed; failed to remove stdout test output spool: stdout spool rollback failed"
+        );
+    }
 }
