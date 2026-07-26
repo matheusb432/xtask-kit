@@ -11,7 +11,7 @@ pub(crate) const TEST_SCOPE_DEFAULT: Scope = Scope::Unit;
 pub(crate) fn tests_unit() -> Vec<Test> {
     vec![
         Test::new("unit", "cargo")
-            .args(["test", "-p", "xtask", "-p", "xtk_test"])
+            .args(["test", "-p", "xtask"])
             .verbose_arguments(["--", "--nocapture"])
             .summary_parser(summary::cargo),
         Test::new("web", "just")

@@ -1599,6 +1599,7 @@ dependencies = [
 [[package]]
 name = "xtk_test"
 version = "0.1.0"
+source = "git+file:///home/user/shared-libs/xtk-test?tag=v0.1.0#18213e3af31507f8c8f4ebef4ebdda07a310a2f8"
 dependencies = [
  "command-group",
  "console",
@@ -1606,7 +1607,6 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
- "tempfile",
  "thiserror",
  "toml",
 ]

@@ -17,7 +17,7 @@ anyhow = { workspace = true }
 clap = { workspace = true }
 clap-cargo = { workspace = true }
 indicatif = { workspace = true }
-xtk_test = { path = "xtk_test" }
+xtk_test = { git = "file:///home/user/shared-libs/xtk-test", tag = "v0.1.0" }
 
 [dev-dependencies]
 assert_cmd = { workspace = true }
