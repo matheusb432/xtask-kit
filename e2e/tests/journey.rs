@@ -1,7 +1,13 @@
 //! Generated host-workspace journey.
 
+use std::{fs, path::Path};
+
 use anyhow::{Result, ensure};
-use xtask_kit_e2e::{host_repo::HostRepo, run};
+use serde_json::Value;
+use xtask_kit_e2e::{
+    host_repo::HostRepo,
+    run::{self, CommandExecution},
+};
 
 #[test]
 fn fresh_host_journey_runs_each_verb() -> Result<()> {
@@ -20,42 +26,11 @@ fn fresh_host_journey_runs_each_verb() -> Result<()> {
     run::just(root, &["check"])?
         .expect_success()?
         .expect_result("check", "PASS")?;
-    let test_run = run::just(root, &["test"])?
-        .expect_success()?
-        .expect_result("test", "PASS")?;
-    ensure!(
-        test_run.stdout.contains("## Test Summary"),
-        "missing test summary table:\n{}",
-        test_run.stdout
-    );
-    let test_log = root.join("target/xtask/logs/test.log");
-    ensure!(
-        test_log.is_file(),
-        "missing captured test log at {}",
-        test_log.display()
-    );
-    run::just(root, &["test", "--e2e"])?
-        .expect_success()?
-        .expect_result("e2e", "PASS")?;
-    let all_run = run::just(root, &["test", "--all"])?
-        .expect_success()?
-        .expect_result("all", "PASS")?;
-    ensure!(
-        all_run.stdout.contains("## All Summary"),
-        "missing all summary table:\n{}",
-        all_run.stdout
-    );
-    ensure!(
-        all_run.stdout.matches("RESULT scope=").count() == 1,
-        "expected one result line:\n{}",
-        all_run.stdout
-    );
-    let all_log = root.join("target/xtask/logs/all.log");
-    ensure!(
-        all_log.is_file(),
-        "missing captured all log at {}",
-        all_log.display()
-    );
+    let human_test_run = run::just(root, &["test", "--all"])?.expect_success()?;
+    assert_human_test_run(root, &human_test_run)?;
+    let json_run =
+        run::just(root, &["test", "--all", "--json", "--evidences"])?.expect_success()?;
+    assert_json_evidence(root, &json_run)?;
     run::just(root, &["ship"])?
         .expect_success()?
         .expect_result("ship", "PASS")?;
@@ -63,5 +38,92 @@ fn fresh_host_journey_runs_each_verb() -> Result<()> {
     run::just(root, &["up"])?
         .expect_success()?
         .expect_result("up", "PASS")?;
+    Ok(())
+}
+
+fn assert_human_test_run(root: &Path, test_run: &CommandExecution) -> Result<()> {
+    ensure!(
+        test_run.stdout.contains("## All Summary"),
+        "missing all summary table:\n{}",
+        test_run.stdout
+    );
+    ensure!(
+        test_run.stdout.contains("logs .artifacts/logs/tests"),
+        "missing test log footer:\n{}",
+        test_run.stdout
+    );
+    ensure!(
+        !test_run.stdout.contains("RESULT scope="),
+        "test output contains a machine protocol line:\n{}",
+        test_run.stdout
+    );
+    ensure!(
+        test_run.stderr.contains("all[unit,e2e] 2/2 pass"),
+        "missing completed progress line:\n{}",
+        test_run.stderr
+    );
+    ensure!(
+        root.join(".artifacts/logs/tests/unit.log").is_file(),
+        "missing unit log"
+    );
+    ensure!(
+        root.join(".artifacts/logs/tests/e2e.log").is_file(),
+        "missing e2e log"
+    );
+    ensure!(
+        !root.join(".artifacts/logs/tests/all.log").exists(),
+        "unexpected per-scope aggregate log"
+    );
+    ensure!(
+        !root.join(".artifacts/logs/all.log").exists(),
+        "unexpected legacy aggregate log"
+    );
+
+    Ok(())
+}
+
+fn assert_json_evidence(root: &Path, json_run: &CommandExecution) -> Result<()> {
+    ensure!(
+        json_run.stdout.starts_with('{'),
+        "JSON output did not start with an object:\n{}",
+        json_run.stdout
+    );
+    ensure!(
+        !json_run.stdout.contains("## All Summary"),
+        "JSON output contains a human summary:\n{}",
+        json_run.stdout
+    );
+    ensure!(
+        !json_run.stdout.contains('\u{1b}'),
+        "JSON output contains ANSI escapes:\n{}",
+        json_run.stdout
+    );
+    let report: Value = serde_json::from_str(&json_run.stdout)?;
+    ensure!(report["scope"] == "all", "unexpected JSON scope: {report}");
+    ensure!(
+        report["status"] == "pass",
+        "unexpected JSON status: {report}"
+    );
+    let tests = report["tests"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("JSON report has no test array: {report}"))?;
+    ensure!(tests.len() == 2, "unexpected JSON tests: {report}");
+    for (test, name) in tests.iter().zip(["unit", "e2e"]) {
+        ensure!(test["name"] == name, "unexpected JSON test order: {report}");
+        ensure!(
+            test["status"] == "pass",
+            "unexpected JSON test status: {report}"
+        );
+        let expected_log = format!(".artifacts/logs/tests/{name}.log");
+        ensure!(
+            test["log"] == expected_log,
+            "unexpected JSON log path: {report}"
+        );
+    }
+    let evidence_report = fs::read(root.join(".artifacts/e2e/report.json"))?;
+    ensure!(
+        evidence_report == json_run.stdout.as_bytes(),
+        "evidence report differs from JSON stdout"
+    );
     Ok(())
 }
