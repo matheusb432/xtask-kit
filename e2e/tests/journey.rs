@@ -58,9 +58,39 @@ fn assert_human_test_run(root: &Path, test_run: &CommandExecution) -> Result<()>
         test_run.stdout
     );
     ensure!(
-        test_run.stderr.contains("all[unit,e2e] 2/2 pass"),
-        "missing completed progress line:\n{}",
+        !test_run.stdout.contains("all[unit,e2e]"),
+        "test output contains progress:\n{}",
+        test_run.stdout
+    );
+    ensure!(
+        !test_run.stderr.contains("## All Summary"),
+        "progress output contains a summary:\n{}",
         test_run.stderr
+    );
+    ensure!(
+        !test_run.stderr.contains("logs .artifacts/logs/tests"),
+        "progress output contains a log footer:\n{}",
+        test_run.stderr
+    );
+    ensure!(
+        !test_run.stderr.contains("RESULT scope="),
+        "progress output contains a machine protocol line:\n{}",
+        test_run.stderr
+    );
+    let progress_lines = test_run
+        .stderr
+        .lines()
+        .filter(|line| line.starts_with("all["))
+        .collect::<Vec<_>>();
+    ensure!(
+        progress_lines
+            == [
+                "all[unit,e2e] 0/2 estimating...",
+                "all[unit,e2e] 1/2 estimating...",
+                "all[unit,e2e] 2/2 estimating...",
+                "all[unit,e2e] 2/2 pass",
+            ],
+        "unexpected progress lines: {progress_lines:?}"
     );
     ensure!(
         root.join(".artifacts/logs/tests/unit.log").is_file(),
