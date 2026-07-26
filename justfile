@@ -39,7 +39,7 @@ fix *args:
 # Run tests; supports --verbose, --json, --evidences, --scope unit|e2e|all, --e2e, and --all.
 [group('quality')]
 test *args:
-    cargo run --quiet -p xtask -- test {{ args }}
+    @cargo run --quiet -p xtask -- test {{ args }}
 
 # Run the app stub; -r/--release selects release mode.
 [group('development')]

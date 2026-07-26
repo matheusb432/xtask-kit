@@ -24,7 +24,7 @@ fix *args:
 
 # Run tests; supports --verbose, --json, --evidences, --scope unit|e2e|all, --e2e, and --all.
 test *args:
-    cargo run --quiet -p {{ project-name }} -- test {% raw %}{{ args }}{% endraw %}
+    @cargo run --quiet -p {{ project-name }} -- test {% raw %}{{ args }}{% endraw %}
 
 # Run the app stub; -r/--release selects release mode.
 up *args:

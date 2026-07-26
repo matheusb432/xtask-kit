@@ -128,19 +128,11 @@ fn assert_json_evidence(root: &Path, json_run: &CommandExecution) -> Result<()> 
         "JSON output contains ANSI escapes:\n{}",
         json_run.stdout
     );
-    for forbidden in [
-        "all[unit,e2e]",
-        "## All Summary",
-        "logs .artifacts/logs/tests",
-        "RESULT",
-        "\u{1b}",
-    ] {
-        ensure!(
-            !json_run.stderr.contains(forbidden),
-            "JSON stderr contains `{forbidden}`:\n{}",
-            json_run.stderr
-        );
-    }
+    ensure!(
+        json_run.stderr.is_empty(),
+        "JSON stderr is not empty:\n{}",
+        json_run.stderr
+    );
     let report: Value = serde_json::from_str(&json_run.stdout)?;
     ensure!(report["scope"] == "all", "unexpected JSON scope: {report}");
     ensure!(
