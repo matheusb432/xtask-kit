@@ -6,7 +6,7 @@ use clap::Args;
 use crate::{
     process::{self, Status},
     verb::Verb,
-    verbs::test::{self, Scope},
+    verbs::test,
 };
 
 #[derive(Args)]
@@ -20,7 +20,7 @@ pub(crate) fn run(force: bool) -> Result<()> {
     if force {
         eprintln!("ship: --force — skipping the test preflight");
     } else {
-        test::run(Scope::All, false)?;
+        test::run_all()?;
     }
     // Replace with the release build.
     process::run(Verb::SHIP.as_str(), "true", &[])?;

@@ -16,7 +16,7 @@ fn repository_root() -> &'static Path {
 
 fn projection_paths(root: &Path) -> Result<BTreeSet<String>> {
     let mut paths = BTreeSet::new();
-    for directory in ["src", "tests"] {
+    for directory in ["src", "tests", "xtk_test"] {
         for entry in walkdir::WalkDir::new(root.join(directory)) {
             let entry = entry?;
             if entry.file_type().is_file() {

@@ -1576,6 +1576,7 @@ dependencies = [
  "clap-cargo",
  "indicatif",
  "predicates",
+ "xtk_test",
 ]
 
 [[package]]

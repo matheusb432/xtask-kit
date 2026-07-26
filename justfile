@@ -36,7 +36,7 @@ check:
 fix *args:
     cargo run --quiet -p xtask -- fix {{ args }}
 
-# Run tests; supports --verbose, --scope unit|e2e|all, --e2e, and --all.
+# Run tests; supports --verbose, --json, --evidences, --scope unit|e2e|all, --e2e, and --all.
 [group('quality')]
 test *args:
     cargo run --quiet -p xtask -- test {{ args }}

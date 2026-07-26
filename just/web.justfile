@@ -4,4 +4,6 @@ run *args:
 
 # Test the example web application.
 test *args:
-    cargo test --manifest-path "{{ justfile_directory() }}/Cargo.toml" -p xtk-web-example {{ args }}
+    @set -- {{ args }}
+    @if [ "${1:-}" = "--" ]; then shift; fi
+    cargo test --manifest-path "{{ justfile_directory() }}/Cargo.toml" -p xtk-web-example -- "$@"
