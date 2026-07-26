@@ -11,7 +11,9 @@ pub(crate) fn tests_unit() -> Vec<Test> {
 }
 
 pub(crate) fn tests_e2e() -> Vec<Test> {
-    vec![Test::new("e2e", "cargo")
-        .arg("--version")
-        .accepts_evidences()]
+    vec![
+        Test::new("e2e", "cargo")
+            .arg("--version")
+            .accepts_evidences(),
+    ]
 }
