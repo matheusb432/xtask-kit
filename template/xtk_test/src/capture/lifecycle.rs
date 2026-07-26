@@ -1,5 +1,5 @@
 use std::{
-    fmt::Write as FmtWrite,
+    fmt::Write as _,
     io,
     process::ExitStatus,
     thread,

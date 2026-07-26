@@ -1,6 +1,6 @@
 use std::{
     collections::VecDeque,
-    fmt::Write as FmtWrite,
+    fmt::Write as _,
     fs::File,
     io::{self, Write},
     panic::{self, AssertUnwindSafe},
