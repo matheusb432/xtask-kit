@@ -21,7 +21,15 @@ pub const TEST_EVIDENCES_OUTPUT_PATH_ENV: &str = "TEST_EVIDENCES_OUTPUT_PATH";
 pub type SummaryParser = fn(&str) -> Option<String>;
 
 impl Run {
-    /// Executes the configured test run.
+    /// Executes configured tests and writes a human summary or one JSON report.
+    ///
+    /// Human mode writes its summary to stdout and progress or failure tails to stderr. JSON mode
+    /// writes only the completed report to stdout; evidence output writes the same report file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when validation, artifact output, process execution, or a selected test
+    /// fails.
     pub fn execute(self) -> Result<(), Error> {
         use std::io::IsTerminal;
 

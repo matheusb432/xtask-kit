@@ -95,7 +95,13 @@ impl RunProgress {
             self.rendered = Some(completed);
             write_progress_line(
                 &self.stderr,
-                &active_line(&self.display_scope, completed, self.total, remaining, false),
+                &active_line(
+                    &self.display_scope,
+                    completed,
+                    self.total,
+                    remaining,
+                    self.terminal,
+                ),
             )?;
         }
         self.output_result()
@@ -428,6 +434,21 @@ mod tests {
         assert!(output.contains("\x1b[32mall[unit,web,e2e] 3/3 pass\x1b[0m"));
         assert!(output.contains("\x1b[31mall[unit,web,e2e] 3/3 fail\x1b[0m"));
         assert!(output.contains("all[unit,web,e2e] 0/3 estimating..."));
+    }
+
+    #[test]
+    fn renders_verbose_terminal_progress_in_white() {
+        let (stderr, bytes) = output::shared_buffer();
+        let run = run().verbose(true);
+        let mut progress = RunProgress::start(&run, stderr, true, 80).unwrap();
+        progress.update(1).unwrap();
+        progress.finish(Status::Pass).unwrap();
+
+        let output = String::from_utf8(output::read_buffer(&bytes)).unwrap();
+        assert!(
+            output.contains("\x1b[37mall[unit,web,e2e] 1/3 estimating...\x1b[0m"),
+            "{output:?}"
+        );
     }
 
     #[test]

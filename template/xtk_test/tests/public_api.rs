@@ -1,5 +1,6 @@
-use std::{path::PathBuf, time::Duration};
+use std::{ffi::OsString, path::PathBuf, time::Duration};
 
+use tempfile::TempDir;
 use xtk_test::{Run, SummaryParser, TEST_EVIDENCES_OUTPUT_PATH_ENV, Test, summary};
 
 #[test]
@@ -24,4 +25,17 @@ fn exposes_concrete_composable_builders() {
         .unwrap();
 
     assert_eq!(TEST_EVIDENCES_OUTPUT_PATH_ENV, "TEST_EVIDENCES_OUTPUT_PATH");
+}
+
+#[test]
+fn executes_a_test_and_writes_its_independent_log() {
+    let artifacts = TempDir::new().unwrap();
+    let cargo = OsString::from(env!("CARGO"));
+
+    Run::new("unit", [Test::new("unit", cargo).arg("--version")])
+        .artifacts_path(artifacts.path())
+        .execute()
+        .unwrap();
+
+    assert!(artifacts.path().join("logs/tests/unit.log").is_file());
 }
