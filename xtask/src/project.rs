@@ -28,6 +28,6 @@ pub(crate) fn tests_e2e() -> Vec<Test> {
             .verbose_arguments(["--", "--nocapture"])
             .summary_parser(summary::cargo)
             .accepts_evidences()
-            .timeout(Duration::from_secs(60 * 60)),
+            .timeout(Duration::from_hours(1)),
     ]
 }

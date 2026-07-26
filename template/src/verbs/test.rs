@@ -6,6 +6,10 @@ use xtk_test::Run;
 
 use crate::project;
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "CLI flags map directly to Clap arguments"
+)]
 #[derive(Args)]
 pub(crate) struct TestArguments {
     /// Stream full test output live; the log still captures it.
@@ -43,7 +47,7 @@ pub(crate) enum Scope {
 const SCOPE_E2E: &str = "e2e";
 const SCOPE_ALL: &str = "all";
 
-pub(crate) fn run(arguments: TestArguments) -> Result<()> {
+pub(crate) fn run(arguments: &TestArguments) -> Result<()> {
     run_scope(
         arguments.scope,
         arguments.verbose,
