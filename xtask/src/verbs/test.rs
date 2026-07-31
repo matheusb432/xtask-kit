@@ -1,17 +1,20 @@
 //! Test runner.
 
 use anyhow::Result;
-use clap::{Args, ValueEnum};
+use clap::{Args, Subcommand, ValueEnum};
 use xtk_test::{Run, RunConfig};
 
-use crate::project;
+use crate::{process, project, task::Step};
 
 #[expect(
     clippy::struct_excessive_bools,
     reason = "CLI flags map directly to Clap arguments"
 )]
 #[derive(Args)]
+#[command(args_conflicts_with_subcommands = true)]
 pub(crate) struct TestArguments {
+    #[command(subcommand)]
+    command: Option<TestCommand>,
     /// Stream full test output live; the log still captures it.
     #[arg(long)]
     pub(crate) verbose: bool,
@@ -37,6 +40,19 @@ pub(crate) struct TestArguments {
     all: bool,
 }
 
+#[derive(Subcommand)]
+enum TestCommand {
+    /// Collect workspace test coverage with cargo-llvm-cov.
+    Coverage(TestCoverageArguments),
+}
+
+#[derive(Args)]
+struct TestCoverageArguments {
+    /// Extra arguments for cargo-llvm-cov.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    arguments_extra: Vec<String>,
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum Scope {
     Unit,
@@ -48,12 +64,15 @@ const SCOPE_E2E: &str = "e2e";
 const SCOPE_ALL: &str = "all";
 
 pub(crate) fn run(arguments: &TestArguments) -> Result<()> {
-    run_scope(
-        arguments.scope,
-        arguments.verbose,
-        arguments.json,
-        arguments.evidences,
-    )
+    match &arguments.command {
+        Some(TestCommand::Coverage(coverage)) => test_coverage(&coverage.arguments_extra),
+        None => run_scope(
+            arguments.scope,
+            arguments.verbose,
+            arguments.json,
+            arguments.evidences,
+        ),
+    }
 }
 
 pub(crate) fn run_all() -> Result<()> {
@@ -82,5 +101,31 @@ fn selected_tests(scope: Scope) -> (&'static str, Vec<xtk_test::Test>) {
             tests.extend(project::tests_e2e());
             (SCOPE_ALL, tests)
         }
+    }
+}
+
+fn test_coverage(arguments_extra: &[String]) -> Result<()> {
+    process::run_step(&test_coverage_step(arguments_extra))
+}
+
+fn test_coverage_step(arguments_extra: &[String]) -> Step {
+    Step::new("test coverage", "cargo", ["llvm-cov", "--workspace"])
+        .with_arguments(arguments_extra.iter().cloned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_coverage_step;
+
+    #[test]
+    fn test_coverage_forwards_cargo_llvm_cov_arguments() {
+        let step = test_coverage_step(&["--show-missing-lines".to_string()]);
+
+        assert_eq!(step.label(), "test coverage");
+        assert_eq!(step.program(), "cargo");
+        assert_eq!(
+            step.arguments(),
+            ["llvm-cov", "--workspace", "--show-missing-lines"]
+        );
     }
 }
