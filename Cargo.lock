@@ -1654,8 +1654,8 @@ dependencies = [
 
 [[package]]
 name = "xtk_test"
-version = "0.3.0"
-source = "git+ssh://git@github.com/matheusb432/xtk-test.git?tag=v0.3.0#06355b1740bcd60c3e8c361afbb844b6e3381b92"
+version = "0.4.0"
+source = "git+ssh://git@github.com/matheusb432/xtk-test.git?tag=v0.4.0#f71248b7e0efd5f564974b573b7212e4ffb68046"
 dependencies = [
  "askama",
  "command-group",

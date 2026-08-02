@@ -82,7 +82,7 @@ pub(crate) fn run_all() -> Result<()> {
 fn run_scope(scope: Scope, verbose: bool, json: bool, evidences: bool) -> Result<()> {
     let (scope, tests) = selected_tests(scope);
 
-    Run::new(scope, tests)
+    Run::try_new(scope, tests)?
         .config(RunConfig::default())
         .verbose(verbose)
         .json(json)

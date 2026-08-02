@@ -73,28 +73,9 @@ fn assert_human_test_run(root: &Path, test_run: &CommandExecution) -> Result<()>
         test_run.stderr
     );
     ensure!(
-        !test_run.stderr.contains("RESULT scope="),
-        "progress output contains a machine protocol line:\n{}",
+        test_run.stderr.is_empty(),
+        "human test emitted unexpected stderr:\n{}",
         test_run.stderr
-    );
-    let progress_lines = test_run
-        .stderr
-        .lines()
-        .filter(|line| line.starts_with("all["))
-        .collect::<Vec<_>>();
-    ensure!(
-        progress_lines.len() == 4,
-        "unexpected progress lines: {progress_lines:?}"
-    );
-    for (line, completed) in progress_lines[..3].iter().zip(0..=2) {
-        ensure!(
-            line.starts_with(&format!("all[unit,e2e] {completed}/2 running ")),
-            "unexpected progress lines: {progress_lines:?}"
-        );
-    }
-    ensure!(
-        progress_lines[3] == "all[unit,e2e] 2/2 pass",
-        "unexpected progress lines: {progress_lines:?}"
     );
     ensure!(
         root.join(".artifacts/logs/tests/unit.log").is_file(),
@@ -111,6 +92,14 @@ fn assert_human_test_run(root: &Path, test_run: &CommandExecution) -> Result<()>
     ensure!(
         !root.join(".artifacts/logs/all.log").exists(),
         "unexpected legacy aggregate log"
+    );
+    ensure!(
+        root.join(".artifacts/counts/tests/unit.txt").is_file(),
+        "missing unit count"
+    );
+    ensure!(
+        root.join(".artifacts/counts/tests/e2e.txt").is_file(),
+        "missing e2e count"
     );
 
     Ok(())
