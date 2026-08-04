@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! Generated-crate smoke test.
 
 use std::fs;

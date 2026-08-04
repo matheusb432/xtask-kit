@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! Canonical template projection.
 
 use std::{collections::BTreeSet, fs, path::Path};

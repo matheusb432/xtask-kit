@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! Offline `bootstrap.sh` tests.
 #![cfg(unix)]
 

@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! CLI contract tests.
 
 use assert_cmd::Command;

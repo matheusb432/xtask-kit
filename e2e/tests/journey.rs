@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! Generated host-workspace journey.
 
 use std::{fs, path::Path};
