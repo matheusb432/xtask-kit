@@ -106,7 +106,15 @@ fn selected_tests(scope: Scope) -> (&'static str, Vec<xtk_test::Test>) {
 }
 
 fn test_coverage(arguments_extra: &[String]) -> Result<()> {
-    process::run_step(&test_coverage_step(arguments_extra))
+    process::run_step(&test_coverage_step(arguments_extra))?;
+    if coverage_cleanup_is_required(arguments_extra) {
+        process::run_step(&Step::new(
+            "clean coverage artifacts",
+            "cargo",
+            ["clean", "--target-dir", "target/llvm-cov-target"],
+        ))?;
+    }
+    Ok(())
 }
 
 fn test_coverage_step(arguments_extra: &[String]) -> Step {
@@ -115,6 +123,13 @@ fn test_coverage_step(arguments_extra: &[String]) -> Step {
         step = step.with_arguments(["--quiet"]);
     }
     step.with_arguments(arguments_extra.iter().cloned())
+}
+
+fn coverage_cleanup_is_required(arguments: &[String]) -> bool {
+    !arguments
+        .iter()
+        .take_while(|argument| argument.as_str() != "--")
+        .any(|argument| matches!(argument.as_str(), "-h" | "--help" | "--no-report"))
 }
 
 fn coverage_output_is_explicit(arguments: &[String]) -> bool {
@@ -131,7 +146,7 @@ fn coverage_output_is_explicit(arguments: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{coverage_output_is_explicit, test_coverage_step};
+    use super::{coverage_cleanup_is_required, coverage_output_is_explicit, test_coverage_step};
 
     #[test]
     fn test_coverage_forwards_cargo_llvm_cov_arguments() {
@@ -153,6 +168,16 @@ mod tests {
         assert!(!coverage_output_is_explicit(&[
             "--".to_string(),
             "--verbose".to_string(),
+        ]));
+    }
+
+    #[test]
+    fn test_coverage_cleanup_requires_a_generated_report() {
+        assert!(!coverage_cleanup_is_required(&["--help".to_string()]));
+        assert!(!coverage_cleanup_is_required(&["--no-report".to_string()]));
+        assert!(coverage_cleanup_is_required(&[
+            "--".to_string(),
+            "--help".to_string(),
         ]));
     }
 }
