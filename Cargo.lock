@@ -1632,7 +1632,7 @@ dependencies = [
  "clap-cargo",
  "indicatif",
  "predicates",
- "xtk_test",
+ "xtk-test",
 ]
 
 [[package]]
@@ -1653,9 +1653,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "xtk_test"
-version = "0.4.0"
-source = "git+ssh://git@github.com/matheusb432/xtk-test.git?tag=v0.4.0#f71248b7e0efd5f564974b573b7212e4ffb68046"
+name = "xtk-test"
+version = "0.4.1"
+source = "git+ssh://git@github.com/matheusb432/xtk-test.git?tag=v0.4.1#3e1ce4eb2a421df291f7d86a5ac6609c119a408c"
 dependencies = [
  "askama",
  "command-group",

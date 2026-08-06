@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-[package.metadata.xtk_test.evidences]
+[package.metadata.xtk-test.evidences]
 TEST_EVIDENCES_OUTPUT_PATH = ".artifacts/e2e"
 
 [[bin]]
@@ -17,7 +17,7 @@ anyhow = { workspace = true }
 clap = { workspace = true }
 clap-cargo = { workspace = true }
 indicatif = { workspace = true }
-xtk_test = { git = "ssh://git@github.com/matheusb432/xtk-test.git", tag = "v0.4.0" }
+xtk-test = { git = "ssh://git@github.com/matheusb432/xtk-test.git", tag = "v0.4.1" }
 
 [dev-dependencies]
 assert_cmd = { workspace = true }
