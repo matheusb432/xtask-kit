@@ -1,6 +1,10 @@
-# Install the development environment declared by Mise.
-setup *args:
+# Provision system packages and development toolchains with Mise.
+bootstrap *args:
     mise bootstrap --yes {% raw %}{{ args }}{% endraw %}
+
+# Fetch the Rust dependencies for this checkout.
+setup *args:
+    cargo fetch {% raw %}{{ args }}{% endraw %}
 
 # Format Markdown and Rust.
 fmt *args:
