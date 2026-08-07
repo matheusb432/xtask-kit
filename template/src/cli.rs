@@ -35,9 +35,6 @@ pub(crate) enum Command {
     /// Apply Clippy fixes, then format.
     #[command(name = Verb::FIX.as_str())]
     Fix(FixArguments),
-    /// Set up the development environment after Rust is installed.
-    #[command(name = Verb::BOOTSTRAP.as_str())]
-    Bootstrap,
     /// Run tests.
     #[command(name = Verb::TEST.as_str())]
     Test(TestArguments),

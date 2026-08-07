@@ -1,6 +1,6 @@
-# Set up the repository after Rust is installed. Without Cargo, run `sh {{project-name}}/bootstrap.sh`.
-bootstrap *args:
-    cargo run --quiet -p {{ project-name }} -- bootstrap {% raw %}{{ args }}{% endraw %}
+# Install the development environment declared by Mise.
+setup *args:
+    mise bootstrap --yes {% raw %}{{ args }}{% endraw %}
 
 # Format Markdown and Rust.
 fmt *args:
