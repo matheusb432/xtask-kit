@@ -42,7 +42,7 @@ pub(crate) fn run() -> Result<()> {
 }
 
 pub(crate) fn check() -> Result<()> {
-    task::check_all(check_steps()?, "run `just fmt`")?;
+    task::check_all(check_steps()?)?;
     process::result(Verb::FORMAT_CHECK, Status::Pass);
     Ok(())
 }

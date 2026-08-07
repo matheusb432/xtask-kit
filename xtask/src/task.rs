@@ -4,14 +4,15 @@ use anyhow::{Result, bail};
 
 use crate::process;
 
-pub(crate) struct Step {
+/// A labeled child-process invocation.
+pub struct Step {
     label: String,
     program: String,
     arguments: Vec<String>,
 }
 
 impl Step {
-    pub(crate) fn new(
+    pub fn new(
         label: impl Into<String>,
         program: impl Into<String>,
         arguments: impl IntoIterator<Item: Into<String>>,
@@ -47,13 +48,15 @@ impl Step {
 
 /// Runs steps in order, stopping at the first failure.
 ///
-/// ```no_run
-/// task::run_all([
-///     Step::new("generate", "cargo", ["run", "-p", "generator"]),
-///     Step::new("format", "cargo", ["fmt", "--all"]),
-/// ])?;
 /// ```
-pub(crate) fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
+/// use xtask::task::{Step, run_all};
+///
+/// # fn main() -> anyhow::Result<()> {
+/// run_all([Step::new("compiler", "rustc", ["--version"])])?;
+/// # Ok(())
+/// # }
+/// ```
+pub fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
     for step in steps {
         process::run_step(&step)?;
     }
@@ -62,16 +65,19 @@ pub(crate) fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
 
 /// Runs every check and reports all failed steps.
 ///
-/// ```no_run
-/// task::check_all(
-///     format::check_steps()?
-///         .into_iter()
-///         .chain([lint::check_step()])
-///         .chain(ast_grep::check_step()),
-///     "run `just fix` / `just fmt`",
-/// )?;
 /// ```
-pub(crate) fn check_all(steps: impl IntoIterator<Item = Step>, remediation: &str) -> Result<()> {
+/// use xtask::task::{Step, check_all};
+///
+/// # fn main() -> anyhow::Result<()> {
+/// let optional_check: Option<Step> = None;
+/// let checks = [Step::new("compiler", "rustc", ["--version"])]
+///     .into_iter()
+///     .chain(optional_check);
+/// check_all(checks)?;
+/// # Ok(())
+/// # }
+/// ```
+pub fn check_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
     let mut failed = Vec::new();
     for step in steps {
         if !process::step_succeeds(&step)? {
@@ -82,6 +88,6 @@ pub(crate) fn check_all(steps: impl IntoIterator<Item = Step>, remediation: &str
     if failed.is_empty() {
         Ok(())
     } else {
-        bail!("check failed in:\n  {}\n{remediation}", failed.join("\n  "))
+        bail!("check failed in:\n  {}", failed.join("\n  "))
     }
 }

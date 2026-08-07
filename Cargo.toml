@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["e2e", "examples/web", "xtask"]
+members = ["examples/web", "xtask"]
 exclude = ["template"]
 
 [workspace.package]
@@ -15,9 +15,7 @@ clap = { version = "4.6.2", features = ["derive"] }
 clap-cargo = "0.18.3"
 indicatif = { version = "0.18.6", default-features = false }
 predicates = "3.1.4"
-serde_json = "1.0.151"
 tempfile = "3.27.0"
-walkdir = "2.5.0"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -2 }
 pedantic = { level = "warn", priority = -2 }

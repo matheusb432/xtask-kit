@@ -9,7 +9,7 @@ use crate::{
 };
 
 pub(crate) fn run() -> Result<()> {
-    task::check_all([check_step()], "run `just fix`")?;
+    task::check_all([check_step()])?;
     process::result(Verb::LINT, Status::Pass);
     Ok(())
 }

@@ -5,9 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-[package.metadata.xtk-test.evidences]
-TEST_EVIDENCES_OUTPUT_PATH = ".artifacts/e2e"
-
 [[bin]]
 name = "xtask"
 path = "src/main.rs"
@@ -22,6 +19,7 @@ xtk-test = { git = "ssh://git@github.com/matheusb432/xtk-test.git", tag = "v0.4.
 [dev-dependencies]
 assert_cmd = { workspace = true }
 predicates = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

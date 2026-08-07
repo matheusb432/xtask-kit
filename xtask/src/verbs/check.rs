@@ -14,7 +14,7 @@ pub(crate) fn run() -> Result<()> {
         .into_iter()
         .chain([lint::check_step()])
         .chain(ast_grep::check_step());
-    task::check_all(steps, "run `just fix` / `just fmt`")?;
+    task::check_all(steps)?;
     process::result(Verb::CHECK, Status::Pass);
     Ok(())
 }
