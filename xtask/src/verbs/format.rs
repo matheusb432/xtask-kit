@@ -36,13 +36,13 @@ const SOURCE_DIRECTORY_EXTRA: &str = "template";
 const SOURCE_PATTERNS_EXTRA: &[&str] = &["template/**/*.rs"];
 
 pub(crate) fn run() -> Result<()> {
-    task::run_all(&write_steps()?)?;
+    task::run_all(write_steps()?)?;
     process::result(Verb::FORMAT, Status::Done);
     Ok(())
 }
 
 pub(crate) fn check() -> Result<()> {
-    task::check_all(&check_steps()?, "run `just fmt`")?;
+    task::check_all(check_steps()?, "run `just fmt`")?;
     process::result(Verb::FORMAT_CHECK, Status::Pass);
     Ok(())
 }

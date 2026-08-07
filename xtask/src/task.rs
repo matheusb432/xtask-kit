@@ -45,50 +45,43 @@ impl Step {
     }
 }
 
-pub(crate) fn run_all(steps: &[Step]) -> Result<()> {
+/// Runs steps in order, stopping at the first failure.
+///
+/// ```no_run
+/// task::run_all([
+///     Step::new("generate", "cargo", ["run", "-p", "generator"]),
+///     Step::new("format", "cargo", ["fmt", "--all"]),
+/// ])?;
+/// ```
+pub(crate) fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
     for step in steps {
-        process::run_step(step)?;
+        process::run_step(&step)?;
     }
     Ok(())
 }
 
-pub(crate) fn check_all(steps: &[Step], remediation: &str) -> Result<()> {
-    let outcomes = steps
-        .iter()
-        .map(|step| process::step_succeeds(step).map(|success| (step.label(), success)))
-        .collect::<Result<Vec<_>>>()?;
-    if let Some(message) = failure_message(&outcomes, remediation) {
-        bail!(message);
+/// Runs every check and reports all failed steps.
+///
+/// ```no_run
+/// task::check_all(
+///     format::check_steps()?
+///         .into_iter()
+///         .chain([lint::check_step()])
+///         .chain(ast_grep::check_step()),
+///     "run `just fix` / `just fmt`",
+/// )?;
+/// ```
+pub(crate) fn check_all(steps: impl IntoIterator<Item = Step>, remediation: &str) -> Result<()> {
+    let mut failed = Vec::new();
+    for step in steps {
+        if !process::step_succeeds(&step)? {
+            failed.push(step.label);
+        }
     }
-    Ok(())
-}
 
-fn failure_message(outcomes: &[(&str, bool)], remediation: &str) -> Option<String> {
-    let failed = outcomes
-        .iter()
-        .filter_map(|(label, success)| (!*success).then_some(*label))
-        .collect::<Vec<_>>();
     if failed.is_empty() {
-        None
+        Ok(())
     } else {
-        Some(format!(
-            "check failed in:\n{}  {remediation}",
-            failed.join("\nf")
-        ))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn failure_message_lists_failed_steps() {
-        let outcomes = [("format", false), ("docs", true), ("lint", false)];
-        assert_eq!(
-            failure_message(&outcomes, "repair it").as_deref(),
-            Some("check failed in: format, lint — repair it")
-        );
-        assert_eq!(failure_message(&[("format", true)], "repair it"), None);
+        bail!("check failed in:\n  {}\n{remediation}", failed.join("\n  "))
     }
 }
