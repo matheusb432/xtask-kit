@@ -33,7 +33,7 @@ impl Sandbox {
         let path = std::env::var("PATH").unwrap_or_default();
         for tool in TOOLS_ALLOWED {
             let executable = find_on_path(&path, tool)
-                .with_context(|| format!("`{tool}` not found on PATH — the sandbox needs it"))?;
+                .with_context(|| format!("`{tool}` not found on PATH, the sandbox needs it"))?;
             symlink(executable, sandbox.binary_directory().join(tool))?;
         }
         Ok(sandbox)

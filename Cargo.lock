@@ -1646,13 +1646,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "xtk-web-example"
-version = "0.1.0"
-dependencies = [
- "actix-web",
-]
-
-[[package]]
 name = "xtk-test"
 version = "0.4.1"
 source = "git+ssh://git@github.com/matheusb432/xtk-test.git?tag=v0.4.1#3e1ce4eb2a421df291f7d86a5ac6609c119a408c"
@@ -1666,6 +1659,13 @@ dependencies = [
  "serde_json",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "xtk-web-example"
+version = "0.1.0"
+dependencies = [
+ "actix-web",
 ]
 
 [[package]]

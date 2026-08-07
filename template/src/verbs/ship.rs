@@ -11,19 +11,18 @@ use crate::{
 
 #[derive(Args)]
 pub(crate) struct ShipArguments {
-    /// Skip the test preflight.
+    /// Skip the test preflight
     #[arg(short = 'f', long)]
     pub(crate) force: bool,
 }
 
 pub(crate) fn run(force: bool) -> Result<()> {
     if force {
-        eprintln!("ship: --force — skipping the test preflight");
+        eprintln!("ship: skipping the test preflight");
     } else {
         test::run_all()?;
     }
-    // Replace with the release build.
-    process::run(Verb::SHIP.as_str(), "true", &[])?;
+    process::run(Verb::SHIP.as_str(), "cargo", &["build", "--release"])?;
     process::result(Verb::SHIP, Status::Pass);
     Ok(())
 }

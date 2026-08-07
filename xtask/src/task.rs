@@ -72,8 +72,8 @@ fn failure_message(outcomes: &[(&str, bool)], remediation: &str) -> Option<Strin
         None
     } else {
         Some(format!(
-            "check failed in: {} — {remediation}",
-            failed.join(", ")
+            "check failed in:\n{}  {remediation}",
+            failed.join("\nf")
         ))
     }
 }

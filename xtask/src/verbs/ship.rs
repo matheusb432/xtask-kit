@@ -18,7 +18,7 @@ pub(crate) struct ShipArguments {
 
 pub(crate) fn run(force: bool) -> Result<()> {
     if force {
-        eprintln!("ship: --force — skipping the test preflight");
+        eprintln!("ship: skipping the test preflight");
     } else {
         test::run_all()?;
     }
