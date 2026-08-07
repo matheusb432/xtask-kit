@@ -76,10 +76,6 @@ pub(crate) fn run(arguments: &TestArguments) -> Result<()> {
     }
 }
 
-pub(crate) fn run_all() -> Result<()> {
-    run_scope(Scope::All, false, false, false)
-}
-
 fn run_scope(scope: Scope, verbose: bool, json: bool, evidences: bool) -> Result<()> {
     let (scope, tests) = selected_tests(scope);
 

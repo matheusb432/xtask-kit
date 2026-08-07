@@ -40,10 +40,6 @@ pub(crate) fn run(arguments: &TestArguments) -> Result<()> {
     }
 }
 
-pub(crate) fn run_all() -> Result<()> {
-    run_tests(false, false)
-}
-
 fn run_tests(verbose: bool, json: bool) -> Result<()> {
     Run::try_new("test", project::tests()?)?
         .verbose(verbose)

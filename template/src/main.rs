@@ -27,6 +27,5 @@ fn run(command: cli::Command) -> Result<()> {
         Command::Fix(arguments) => verbs::fix::run(&arguments.arguments_extra),
         Command::Test(arguments) => verbs::test::run(&arguments),
         Command::Up(arguments) => verbs::up::run(arguments.profile()),
-        Command::Ship(arguments) => verbs::ship::run(arguments.force),
     }
 }

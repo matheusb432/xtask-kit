@@ -115,7 +115,10 @@ fn git_files(patterns: &[&str]) -> Result<Vec<String>> {
     .chain(patterns.iter().copied())
     .collect::<Vec<_>>();
     let output = process::capture("git ls-files", "git", &arguments)?;
-    Ok(paths_from_null_separated(&output))
+    Ok(paths_from_null_separated(&output)
+        .into_iter()
+        .filter(|path| Path::new(path).is_file())
+        .collect())
 }
 
 fn exclude_file_names(files: Vec<String>, names_excluded: &[&str]) -> Vec<String> {
