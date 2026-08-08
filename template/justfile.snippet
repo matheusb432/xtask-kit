@@ -33,3 +33,7 @@ test *args:
 # Run the app stub; -r/--release selects release mode.
 up *args:
     cargo run --quiet -p {{ project-name }} -- up {% raw %}{{ args }}{% endraw %}
+
+# Run the release stub; -f/--force skips the test preflight.
+ship *args:
+    cargo run --quiet -p {{ project-name }} -- ship {% raw %}{{ args }}{% endraw %}

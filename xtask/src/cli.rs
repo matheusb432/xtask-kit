@@ -4,7 +4,7 @@ use clap::{Parser, Subcommand};
 
 use crate::{
     verb::Verb,
-    verbs::{fix::FixArguments, test::TestArguments, up::UpArguments},
+    verbs::{fix::FixArguments, ship::ShipArguments, test::TestArguments, up::UpArguments},
 };
 
 #[derive(Parser)]
@@ -44,4 +44,7 @@ pub(crate) enum Command {
     /// Run the app locally. (Stub.)
     #[command(name = Verb::UP.as_str())]
     Up(UpArguments),
+    /// Run the release workflow. (Stub.)
+    #[command(name = Verb::SHIP.as_str())]
+    Ship(ShipArguments),
 }

@@ -22,5 +22,6 @@ pub fn run() -> Result<()> {
         Command::Bootstrap => verbs::bootstrap::run(),
         Command::Test(arguments) => verbs::test::run(&arguments),
         Command::Up(arguments) => verbs::up::run(arguments.profile()),
+        Command::Ship(arguments) => verbs::ship::run(arguments.force),
     }
 }

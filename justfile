@@ -45,3 +45,8 @@ test *args:
 [group('development')]
 up *args:
     cargo run --quiet -p xtask -- up {{ args }}
+
+# Run the release stub; -f/--force skips the test preflight.
+[group('release')]
+ship *args:
+    cargo run --quiet -p xtask -- ship {{ args }}
