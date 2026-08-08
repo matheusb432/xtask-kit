@@ -4,14 +4,15 @@ use anyhow::{Result, bail};
 
 use crate::process;
 
-pub(crate) struct Step {
+/// A labeled child-process invocation.
+pub struct Step {
     label: String,
     program: String,
     arguments: Vec<String>,
 }
 
 impl Step {
-    pub(crate) fn new(
+    pub fn new(
         label: impl Into<String>,
         program: impl Into<String>,
         arguments: impl IntoIterator<Item: Into<String>>,
@@ -45,50 +46,48 @@ impl Step {
     }
 }
 
-pub(crate) fn run_all(steps: &[Step]) -> Result<()> {
+/// Runs steps in order, stopping at the first failure.
+///
+/// ```
+/// use xtask::task::{Step, run_all};
+///
+/// # fn main() -> anyhow::Result<()> {
+/// run_all([Step::new("compiler", "rustc", ["--version"])])?;
+/// # Ok(())
+/// # }
+/// ```
+pub fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
     for step in steps {
-        process::run_step(step)?;
+        process::run_step(&step)?;
     }
     Ok(())
 }
 
-pub(crate) fn check_all(steps: &[Step], remediation: &str) -> Result<()> {
-    let outcomes = steps
-        .iter()
-        .map(|step| process::step_succeeds(step).map(|success| (step.label(), success)))
-        .collect::<Result<Vec<_>>>()?;
-    if let Some(message) = failure_message(&outcomes, remediation) {
-        bail!(message);
+/// Runs every check and reports all failed steps.
+///
+/// ```
+/// use xtask::task::{Step, check_all};
+///
+/// # fn main() -> anyhow::Result<()> {
+/// let optional_check: Option<Step> = None;
+/// let checks = [Step::new("compiler", "rustc", ["--version"])]
+///     .into_iter()
+///     .chain(optional_check);
+/// check_all(checks)?;
+/// # Ok(())
+/// # }
+/// ```
+pub fn check_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
+    let mut failed = Vec::new();
+    for step in steps {
+        if !process::step_succeeds(&step)? {
+            failed.push(step.label);
+        }
     }
-    Ok(())
-}
 
-fn failure_message(outcomes: &[(&str, bool)], remediation: &str) -> Option<String> {
-    let failed = outcomes
-        .iter()
-        .filter_map(|(label, success)| (!*success).then_some(*label))
-        .collect::<Vec<_>>();
     if failed.is_empty() {
-        None
+        Ok(())
     } else {
-        Some(format!(
-            "check failed in: {} - {remediation}",
-            failed.join(", ")
-        ))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn failure_message_lists_failed_steps() {
-        let outcomes = [("format", false), ("docs", true), ("lint", false)];
-        assert_eq!(
-            failure_message(&outcomes, "repair it").as_deref(),
-            Some("check failed in: format, lint — repair it")
-        );
-        assert_eq!(failure_message(&[("format", true)], "repair it"), None);
+        bail!("check failed in:\n  {}", failed.join("\n  "))
     }
 }

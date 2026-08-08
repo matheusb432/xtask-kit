@@ -1,11 +1,8 @@
-//! CLI contract tests.
-
 use assert_cmd::Command;
 
 #[test]
-fn forced_color_help_uses_cargo_palette() {
-    Command::cargo_bin(env!("CARGO_PKG_NAME"))
-        .unwrap()
+fn forced_color_help_uses_cargo_palette() -> Result<(), Box<dyn std::error::Error>> {
+    Command::cargo_bin(env!("CARGO_PKG_NAME"))?
         .arg("--help")
         .env_remove("NO_COLOR")
         .env("CLICOLOR_FORCE", "1")
@@ -13,4 +10,5 @@ fn forced_color_help_uses_cargo_palette() {
         .success()
         .stdout(predicates::str::contains("\u{1b}["))
         .stdout(predicates::str::contains("36m"));
+    Ok(())
 }

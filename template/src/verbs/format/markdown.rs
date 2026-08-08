@@ -16,6 +16,8 @@ pub(super) fn format_step(files: &[String], mode: FormatMode) -> Option<Step> {
 
 #[cfg(test)]
 mod tests {
+    use anyhow::Context as _;
+
     use super::*;
 
     fn argument_values(step: &Step) -> Vec<&str> {
@@ -23,17 +25,18 @@ mod tests {
     }
 
     #[test]
-    fn markdown_step_carries_files_and_check_flag() {
+    fn markdown_step_carries_files_and_check_flag() -> anyhow::Result<()> {
         let files = vec!["a.md".to_string(), "docs/b.md".to_string()];
-        let write = format_step(&files, FormatMode::Write).unwrap();
+        let write = format_step(&files, FormatMode::Write).context("missing write step")?;
         assert_eq!(write.program(), "rumdl");
         assert_eq!(argument_values(&write), ["fmt", "a.md", "docs/b.md",]);
 
-        let check = format_step(&files, FormatMode::Check).unwrap();
+        let check = format_step(&files, FormatMode::Check).context("missing check step")?;
         assert_eq!(
             argument_values(&check),
             ["fmt", "--check", "a.md", "docs/b.md",]
         );
+        Ok(())
     }
 
     #[test]

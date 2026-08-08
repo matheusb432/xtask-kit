@@ -18,8 +18,8 @@ pub(crate) struct FixArguments {
 }
 
 pub(crate) fn run(arguments_extra: &[String]) -> Result<()> {
-    task::run_all(&[lint::fix_step(arguments_extra)])?;
-    task::run_all(&format::write_steps()?)?;
+    task::run_all([lint::fix_step(arguments_extra)])?;
+    task::run_all(format::write_steps()?)?;
     process::result(Verb::FIX, Status::Done);
     Ok(())
 }

@@ -142,11 +142,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nightly_pin_trims_the_toolchain_name() {
+    fn nightly_pin_trims_the_toolchain_name() -> Result<()> {
         assert_eq!(
-            parse_nightly_pin("  nightly-2025-11-01\n").unwrap(),
+            parse_nightly_pin("  nightly-2025-11-01\n")?,
             "nightly-2025-11-01"
         );
+        Ok(())
     }
 
     #[test]

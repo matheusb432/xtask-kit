@@ -5,8 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-[package.metadata.xtk-test.evidences]
-TEST_EVIDENCES_OUTPUT_PATH = ".artifacts/e2e"
+[lib]
+name = "xtask"
+path = "src/lib.rs"
 
 [[bin]]
 name = "{{project-name}}"

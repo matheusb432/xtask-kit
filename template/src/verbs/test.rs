@@ -1,15 +1,11 @@
 //! Test runner.
 
 use anyhow::Result;
-use clap::{Args, Subcommand, ValueEnum};
-use xtk_test::{Run, RunConfig};
+use clap::{Args, Subcommand};
+use xtk_test::Run;
 
 use crate::{process, project, task::Step};
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "CLI flags map directly to Clap arguments"
-)]
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub(crate) struct TestArguments {
@@ -21,23 +17,6 @@ pub(crate) struct TestArguments {
     /// Emit one JSON report to stdout.
     #[arg(long)]
     pub(crate) json: bool,
-    /// Provide an evidence directory to e2e tests and save report.json.
-    #[arg(long)]
-    pub(crate) evidences: bool,
-    /// Test scope.
-    #[arg(
-        long,
-        value_enum,
-        default_value_t = project::TEST_SCOPE_DEFAULT,
-        default_value_ifs = [("e2e", "true", "e2e"), ("all", "true", "all")]
-    )]
-    pub(crate) scope: Scope,
-    /// Shorthand for `--scope e2e`.
-    #[arg(long, conflicts_with_all = ["all", "scope"])]
-    e2e: bool,
-    /// Shorthand for `--scope all`.
-    #[arg(long, conflicts_with = "scope")]
-    all: bool,
 }
 
 #[derive(Subcommand)]
@@ -54,55 +33,24 @@ struct TestCoverageArguments {
     arguments_extra: Vec<String>,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-pub(crate) enum Scope {
-    Unit,
-    E2e,
-    All,
-}
-
-const SCOPE_E2E: &str = "e2e";
-const SCOPE_ALL: &str = "all";
-
 pub(crate) fn run(arguments: &TestArguments) -> Result<()> {
     match &arguments.command {
         Some(TestCommand::Coverage(coverage)) => test_coverage(&coverage.arguments_extra),
-        None => run_scope(
-            arguments.scope,
-            arguments.verbose,
-            arguments.json,
-            arguments.evidences,
-        ),
+        None => run_tests(arguments.verbose, arguments.json),
     }
 }
 
 pub(crate) fn run_all() -> Result<()> {
-    run_scope(Scope::All, false, false, false)
+    run_tests(false, false)
 }
 
-fn run_scope(scope: Scope, verbose: bool, json: bool, evidences: bool) -> Result<()> {
-    let (scope, tests) = selected_tests(scope);
-
-    Run::try_new(scope, tests)?
-        .config(RunConfig::default())
+fn run_tests(verbose: bool, json: bool) -> Result<()> {
+    Run::try_new("test", project::tests()?)?
         .verbose(verbose)
         .json(json)
-        .evidences_from_cargo_manifest(evidences, include_str!("../../Cargo.toml"))?
         .execute()?;
 
     Ok(())
-}
-
-fn selected_tests(scope: Scope) -> (&'static str, Vec<xtk_test::Test>) {
-    match scope {
-        Scope::Unit => ("test", project::tests_unit()),
-        Scope::E2e => (SCOPE_E2E, project::tests_e2e()),
-        Scope::All => {
-            let mut tests = project::tests_unit();
-            tests.extend(project::tests_e2e());
-            (SCOPE_ALL, tests)
-        }
-    }
 }
 
 fn test_coverage(arguments_extra: &[String]) -> Result<()> {
@@ -118,7 +66,11 @@ fn test_coverage(arguments_extra: &[String]) -> Result<()> {
 }
 
 fn test_coverage_step(arguments_extra: &[String]) -> Step {
-    let mut step = Step::new("test coverage", "cargo", ["llvm-cov", "--workspace"]);
+    let mut step = Step::new(
+        "test coverage",
+        "cargo",
+        ["+stable", "llvm-cov", "--workspace"],
+    );
     if !coverage_output_is_explicit(arguments_extra) {
         step = step.with_arguments(["--quiet"]);
     }
@@ -149,14 +101,20 @@ mod tests {
     use super::{coverage_cleanup_is_required, coverage_output_is_explicit, test_coverage_step};
 
     #[test]
-    fn test_coverage_forwards_cargo_llvm_cov_arguments() {
+    fn test_coverage_uses_stable_and_forwards_cargo_llvm_cov_arguments() {
         let step = test_coverage_step(&["--show-missing-lines".to_string()]);
 
         assert_eq!(step.label(), "test coverage");
         assert_eq!(step.program(), "cargo");
         assert_eq!(
             step.arguments(),
-            ["llvm-cov", "--workspace", "--quiet", "--show-missing-lines"]
+            [
+                "+stable",
+                "llvm-cov",
+                "--workspace",
+                "--quiet",
+                "--show-missing-lines"
+            ]
         );
     }
 

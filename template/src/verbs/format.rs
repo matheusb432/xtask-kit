@@ -36,13 +36,13 @@ const SOURCE_DIRECTORY_EXTRA: &str = "template";
 const SOURCE_PATTERNS_EXTRA: &[&str] = &["template/**/*.rs"];
 
 pub(crate) fn run() -> Result<()> {
-    task::run_all(&write_steps()?)?;
+    task::run_all(write_steps()?)?;
     process::result(Verb::FORMAT, Status::Done);
     Ok(())
 }
 
 pub(crate) fn check() -> Result<()> {
-    task::check_all(&check_steps()?, "run `just fmt`")?;
+    task::check_all(check_steps()?)?;
     process::result(Verb::FORMAT_CHECK, Status::Pass);
     Ok(())
 }
@@ -142,11 +142,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nightly_pin_trims_the_toolchain_name() {
+    fn nightly_pin_trims_the_toolchain_name() -> Result<()> {
         assert_eq!(
-            parse_nightly_pin("  nightly-2025-11-01\n").unwrap(),
+            parse_nightly_pin("  nightly-2025-11-01\n")?,
             "nightly-2025-11-01"
         );
+        Ok(())
     }
 
     #[test]
