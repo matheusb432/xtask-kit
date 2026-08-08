@@ -19,7 +19,6 @@ pub fn run() -> Result<()> {
         Command::Lint => verbs::lint::run(),
         Command::Check => verbs::check::run(),
         Command::Fix(arguments) => verbs::fix::run(&arguments.arguments_extra),
-        Command::Bootstrap => verbs::bootstrap::run(),
         Command::Test(arguments) => verbs::test::run(&arguments),
         Command::Up(arguments) => verbs::up::run(arguments.profile()),
         Command::Ship(arguments) => verbs::ship::run(arguments.force),

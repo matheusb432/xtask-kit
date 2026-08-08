@@ -6,10 +6,20 @@ mod web 'just/web.justfile'
 _default:
     @just --list --unsorted
 
-# Set up the repository after Rust is installed. Without Cargo: `sh xtask/bootstrap.sh`.
+# Report missing Mise-managed tools without changing the host.
+[group('quality')]
+doctor:
+    @mise ls --local --missing --locked --no-header
+
+# Provision system packages and development tools with Mise.
 [group('setup')]
 bootstrap *args:
-    cargo run --quiet -p xtask -- bootstrap {{ args }}
+    mise bootstrap --yes {{ args }}
+
+# Fetch the Rust dependencies for this checkout.
+[group('setup')]
+setup *args:
+    cargo fetch {{ args }}
 
 # Format Markdown and Rust.
 [group('quality')]

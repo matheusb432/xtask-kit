@@ -1,7 +1,6 @@
 //! Automation verbs.
 
 pub(crate) mod ast_grep;
-pub(crate) mod bootstrap;
 pub(crate) mod check;
 pub(crate) mod fix;
 pub(crate) mod format;
