@@ -14,7 +14,7 @@ anyhow = { workspace = true }
 clap = { workspace = true }
 clap-cargo = { workspace = true }
 indicatif = { workspace = true }
-xtk-test = { git = "ssh://git@github.com/matheusb432/xtk-test.git", tag = "v0.6.0" }
+xtk-test = { git = "ssh://git@github.com/matheusb432/xtk-test.git", tag = "v0.6.2" }
 
 [dev-dependencies]
 assert_cmd = { workspace = true }
