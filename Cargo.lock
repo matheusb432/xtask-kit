@@ -1491,7 +1491,6 @@ dependencies = [
  "assert_cmd",
  "clap",
  "clap-cargo",
- "indicatif",
  "predicates",
  "xtk-test",
 ]

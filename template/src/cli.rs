@@ -38,10 +38,10 @@ pub(crate) enum Command {
     /// Run tests.
     #[command(name = Verb::TEST.as_str())]
     Test(TestArguments),
-    /// Run the app locally. (Stub.)
+    /// Run the app.
     #[command(name = Verb::UP.as_str())]
     Up(UpArguments),
-    /// Run the release workflow. (Stub.)
+    /// Run the release stub.
     #[command(name = Verb::SHIP.as_str())]
     Ship(ShipArguments),
 }

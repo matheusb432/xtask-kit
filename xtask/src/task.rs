@@ -4,15 +4,14 @@ use anyhow::{Result, bail};
 
 use crate::process;
 
-/// A labeled child-process invocation.
-pub struct Step {
+pub(crate) struct Step {
     label: String,
     program: String,
     arguments: Vec<String>,
 }
 
 impl Step {
-    pub fn new(
+    pub(crate) fn new(
         label: impl Into<String>,
         program: impl Into<String>,
         arguments: impl IntoIterator<Item: Into<String>>,
@@ -47,16 +46,7 @@ impl Step {
 }
 
 /// Runs steps in order, stopping at the first failure.
-///
-/// ```
-/// use xtask::task::{Step, run_all};
-///
-/// # fn main() -> anyhow::Result<()> {
-/// run_all([Step::new("compiler", "rustc", ["--version"])])?;
-/// # Ok(())
-/// # }
-/// ```
-pub fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
+pub(crate) fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
     for step in steps {
         process::run_step(&step)?;
     }
@@ -64,20 +54,7 @@ pub fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
 }
 
 /// Runs every check and reports all failed steps.
-///
-/// ```
-/// use xtask::task::{Step, check_all};
-///
-/// # fn main() -> anyhow::Result<()> {
-/// let optional_check: Option<Step> = None;
-/// let checks = [Step::new("compiler", "rustc", ["--version"])]
-///     .into_iter()
-///     .chain(optional_check);
-/// check_all(checks)?;
-/// # Ok(())
-/// # }
-/// ```
-pub fn check_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
+pub(crate) fn check_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
     let mut failed = Vec::new();
     for step in steps {
         if !process::step_succeeds(&step)? {

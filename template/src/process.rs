@@ -33,7 +33,6 @@ pub(crate) fn step_succeeds(step: &Step) -> Result<bool> {
     Ok(exit_status(step.label(), step.program(), step.arguments())?.success())
 }
 
-/// Runs a command and rejects nonzero exits.
 pub(crate) fn run(label: &str, program: &str, arguments: &[&str]) -> Result<()> {
     let status = exit_status(label, program, arguments)?;
     ensure_success(label, status)
@@ -57,7 +56,6 @@ fn ensure_success(label: &str, status: ExitStatus) -> Result<()> {
     Ok(())
 }
 
-/// Captures UTF-8 stdout and rejects nonzero exits.
 pub(crate) fn capture(label: &str, program: &str, arguments: &[&str]) -> Result<String> {
     let output = Command::new(program)
         .args(arguments)
@@ -72,7 +70,6 @@ pub(crate) fn capture(label: &str, program: &str, arguments: &[&str]) -> Result<
     String::from_utf8(output.stdout).context("non-UTF-8 output")
 }
 
-/// Prints the stable `RESULT` line.
 pub(crate) fn result(scope: Verb, status: Status) {
     println!("RESULT scope={scope} status={status}");
 }

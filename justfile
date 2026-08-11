@@ -1,8 +1,5 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
-# Example web application.
-mod web 'just/web.justfile'
-
 _default:
     @just --list --unsorted
 
@@ -51,7 +48,7 @@ fix *args:
 test *args:
     @cargo run --quiet -p xtask -- test {{ args }}
 
-# Run the app stub; -r/--release selects release mode.
+# Run the Actix Web example; -r/--release selects release mode.
 [group('development')]
 up *args:
     cargo run --quiet -p xtask -- up {{ args }}

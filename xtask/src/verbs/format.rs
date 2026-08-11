@@ -32,8 +32,8 @@ const NIGHTLY_FILE: &str = ".rustfmt-nightly";
 
 const RUMDL_FILE: &str = ".rumdl.toml";
 const MARKDOWN_NAMES_EXCLUDED: &[&str] = &["AGENTS.md", "development tooling.md", "README.md"];
-const SOURCE_DIRECTORY_EXTRA: &str = "template";
-const SOURCE_PATTERNS_EXTRA: &[&str] = &["template/**/*.rs"];
+const TEMPLATE_DIRECTORY: &str = "template";
+const TEMPLATE_SOURCE_PATTERNS: &[&str] = &["template/**/*.rs"];
 
 pub(crate) fn run() -> Result<()> {
     task::run_all(write_steps()?)?;
@@ -60,14 +60,11 @@ fn format_steps(mode: FormatMode) -> Result<Vec<task::Step>> {
     let mut steps = rust::format_steps(toolchain.as_deref(), mode);
     steps.extend(rust::source_format_steps(
         toolchain.as_deref(),
-        &source_files_extra(SOURCE_DIRECTORY_EXTRA, SOURCE_PATTERNS_EXTRA)?,
+        &template_source_files()?,
         mode,
     ));
     if Path::new(RUMDL_FILE).is_file() {
-        steps.extend(markdown::format_step(
-            &markdown_files(MARKDOWN_NAMES_EXCLUDED)?,
-            mode,
-        ));
+        steps.extend(markdown::format_step(&markdown_files()?, mode));
     }
     Ok(steps)
 }
@@ -91,15 +88,18 @@ fn parse_nightly_pin(contents: &str) -> Result<String> {
     Ok(toolchain.to_string())
 }
 
-fn markdown_files(names_excluded: &[&str]) -> Result<Vec<String>> {
-    Ok(exclude_file_names(git_files(&["*.md"])?, names_excluded))
+fn markdown_files() -> Result<Vec<String>> {
+    Ok(exclude_file_names(
+        git_files(&["*.md"])?,
+        MARKDOWN_NAMES_EXCLUDED,
+    ))
 }
 
-fn source_files_extra(directory: &str, patterns: &[&str]) -> Result<Vec<String>> {
-    if !Path::new(directory).is_dir() || patterns.is_empty() {
+fn template_source_files() -> Result<Vec<String>> {
+    if !Path::new(TEMPLATE_DIRECTORY).is_dir() {
         return Ok(Vec::new());
     }
-    git_files(patterns)
+    git_files(TEMPLATE_SOURCE_PATTERNS)
 }
 
 fn git_files(patterns: &[&str]) -> Result<Vec<String>> {
@@ -115,7 +115,10 @@ fn git_files(patterns: &[&str]) -> Result<Vec<String>> {
     .chain(patterns.iter().copied())
     .collect::<Vec<_>>();
     let output = process::capture("git ls-files", "git", &arguments)?;
-    Ok(paths_from_null_separated(&output))
+    Ok(paths_from_null_separated(&output)
+        .into_iter()
+        .filter(|path| Path::new(path).is_file())
+        .collect())
 }
 
 fn exclude_file_names(files: Vec<String>, names_excluded: &[&str]) -> Vec<String> {

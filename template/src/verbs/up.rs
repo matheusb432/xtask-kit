@@ -5,6 +5,7 @@ use clap::Args;
 
 use crate::{
     process::{self, Status},
+    project,
     verb::Verb,
 };
 
@@ -41,9 +42,8 @@ impl std::fmt::Display for Profile {
 }
 
 pub(crate) fn run(profile: Profile) -> Result<()> {
-    eprintln!("starting app ({profile})…");
-    // Replace with the app command.
-    process::run(Verb::UP.as_str(), "true", &[])?;
+    eprintln!("starting app ({profile})...");
+    process::run_step(&project::up_step(profile))?;
     process::result(Verb::UP, Status::Pass);
     Ok(())
 }
