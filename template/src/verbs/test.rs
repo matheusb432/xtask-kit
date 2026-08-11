@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use clap::{Args, Subcommand};
-use xtk_test::Run;
+use xtk_test::{OutputPath, Run};
 
 use crate::{process, project, task::Step};
 
@@ -48,6 +48,7 @@ fn run_tests(verbose: bool, json: bool) -> Result<()> {
     Run::try_new("test", project::tests()?)?
         .verbose(verbose)
         .json(json)
+        .output_path(OutputPath::default())
         .execute()?;
 
     Ok(())
