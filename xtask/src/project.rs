@@ -1,7 +1,7 @@
 //! Project policy.
 
 use anyhow::Result;
-use xtk_test::{Test, surface};
+use xtk_test::{Test, TestCountDiscovery, surface};
 
 use crate::{task::Step, verbs::up::Profile};
 
@@ -11,9 +11,11 @@ pub(crate) fn tests() -> Result<Vec<Test>> {
     Ok(vec![
         Test::try_new("xtask", surface::CARGO, "cargo")?
             .args(["test", "-p", "xtask"])
+            .test_count_discovery(TestCountDiscovery::CARGO_TEST_HARNESS)
             .verbose_arguments(["--", "--nocapture"]),
         Test::try_new("web", surface::CARGO, "cargo")?
             .args(["test", "-p", APP_PACKAGE])
+            .test_count_discovery(TestCountDiscovery::CARGO_TEST_HARNESS)
             .verbose_arguments(["--", "--nocapture"]),
     ])
 }
