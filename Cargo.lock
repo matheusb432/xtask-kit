@@ -1519,8 +1519,8 @@ dependencies = [
 
 [[package]]
 name = "xtk-test"
-version = "0.8.0"
-source = "git+ssh://git@github.com/matheusb432/xtk-test.git?tag=v0.8.0#68e8a8733a62da281df65043f9fa6a3256c99bd6"
+version = "0.8.2"
+source = "git+ssh://git@github.com/matheusb432/xtk-test.git?tag=v0.8.2#f69ac740806c8cf06c995eb6640461f11a8ae421"
 dependencies = [
  "command-group",
  "console",
