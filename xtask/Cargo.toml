@@ -13,7 +13,7 @@ path = "src/main.rs"
 anyhow = { workspace = true }
 clap = { workspace = true }
 clap-cargo = { workspace = true }
-xtk-test = { git = "ssh://git@github.com/matheusb432/xtk-test.git", tag = "v0.9.0", features = [
+xtk-test = { git = "ssh://git@github.com/matheusb432/xtk-test.git", tag = "v0.9.1", features = [
   "json",
 ] }
 
