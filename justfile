@@ -20,28 +20,73 @@ setup *args:
 
 # Format Markdown and Rust.
 [group('quality')]
-fmt *args:
-    cargo run --quiet -p xtask -- fmt {{ args }}
+fmt:
+    #!/usr/bin/bash
+    set -euo pipefail
+    template_files=()
+    while IFS= read -r -d '' file; do [[ -f "$file" ]] && template_files+=("$file"); done < <(git ls-files --cached --others --exclude-standard -z -- 'template/**/*.rs')
+    if [[ -f .rustfmt-nightly ]]; then
+        rustfmt_toolchain="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' .rustfmt-nightly)"
+        test -n "$rustfmt_toolchain"
+        cargo +"$rustfmt_toolchain" fmt --all
+        cargo +"$rustfmt_toolchain" fmt --all
+        if ((${#template_files[@]})); then
+            rustup run "$rustfmt_toolchain" rustfmt "${template_files[@]}"
+            rustup run "$rustfmt_toolchain" rustfmt "${template_files[@]}"
+        fi
+    else
+        cargo fmt --all
+        if ((${#template_files[@]})); then rustfmt "${template_files[@]}"; fi
+    fi
+    if [[ -f .rumdl.toml ]]; then
+        markdown_files=()
+        while IFS= read -r -d '' file; do
+            case "${file##*/}" in AGENTS.md|development tooling.md|README.md) continue;; esac
+            [[ -f "$file" ]] && markdown_files+=("$file")
+        done < <(git ls-files --cached --others --exclude-standard -z -- '*.md')
+        if ((${#markdown_files[@]})); then rumdl fmt "${markdown_files[@]}"; fi
+    fi
 
 # Check formatting without modifying files.
 [group('quality')]
-fmt-check *args:
-    cargo run --quiet -p xtask -- fmt-check {{ args }}
+fmt-check:
+    #!/usr/bin/bash
+    set -euo pipefail
+    template_files=()
+    while IFS= read -r -d '' file; do [[ -f "$file" ]] && template_files+=("$file"); done < <(git ls-files --cached --others --exclude-standard -z -- 'template/**/*.rs')
+    if [[ -f .rustfmt-nightly ]]; then
+        rustfmt_toolchain="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' .rustfmt-nightly)"
+        test -n "$rustfmt_toolchain"
+        cargo +"$rustfmt_toolchain" fmt --all --check
+        if ((${#template_files[@]})); then rustup run "$rustfmt_toolchain" rustfmt --check "${template_files[@]}"; fi
+    else
+        cargo fmt --all --check
+        if ((${#template_files[@]})); then rustfmt --check "${template_files[@]}"; fi
+    fi
+    if [[ -f .rumdl.toml ]]; then
+        markdown_files=()
+        while IFS= read -r -d '' file; do
+            case "${file##*/}" in AGENTS.md|development tooling.md|README.md) continue;; esac
+            [[ -f "$file" ]] && markdown_files+=("$file")
+        done < <(git ls-files --cached --others --exclude-standard -z -- '*.md')
+        if ((${#markdown_files[@]})); then rumdl fmt --check "${markdown_files[@]}"; fi
+    fi
 
 # Run repository linters.
 [group('quality')]
 lint:
-    cargo run --quiet -p xtask -- lint
+    cargo clippy --workspace --all-targets -- -D warnings
 
 # Run the complete read-only static quality gate.
 [group('quality')]
-check:
-    cargo run --quiet -p xtask -- check
+check: fmt-check lint
+    if [[ -f sgconfig.yml ]]; then ast-grep scan; fi
 
 # Apply Clippy fixes, then format.
 [group('quality')]
 fix *args:
-    cargo run --quiet -p xtask -- fix {{ args }}
+    cargo clippy --fix --workspace --all-targets --allow-dirty {{ args }}
+    just fmt
 
 # Run tests, or use `just test coverage`; coverage defaults to quiet and forwards cargo-llvm-cov arguments.
 [group('quality')]

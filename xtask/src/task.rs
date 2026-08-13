@@ -1,9 +1,5 @@
 //! Command plans and execution.
 
-use anyhow::{Result, bail};
-
-use crate::process;
-
 pub(crate) struct Step {
     label: String,
     program: String,
@@ -42,29 +38,5 @@ impl Step {
 
     pub(crate) fn arguments(&self) -> &[String] {
         &self.arguments
-    }
-}
-
-/// Runs steps in order, stopping at the first failure.
-pub(crate) fn run_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
-    for step in steps {
-        process::run_step(&step)?;
-    }
-    Ok(())
-}
-
-/// Runs every check and reports all failed steps.
-pub(crate) fn check_all(steps: impl IntoIterator<Item = Step>) -> Result<()> {
-    let mut failed = Vec::new();
-    for step in steps {
-        if !process::step_succeeds(&step)? {
-            failed.push(step.label);
-        }
-    }
-
-    if failed.is_empty() {
-        Ok(())
-    } else {
-        bail!("check failed in:\n  {}", failed.join("\n  "))
     }
 }
