@@ -1,55 +1,20 @@
-//! Process execution and result output.
-
-use std::{
-    ffi::OsStr,
-    process::{Command, ExitStatus},
-};
+use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-use crate::{task::Step, verb::Verb};
-
-#[derive(Clone, Copy)]
-pub(crate) enum Status {
-    Pass,
-}
-
-impl std::fmt::Display for Status {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Pass => "PASS",
-        })
-    }
-}
+use crate::task::Step;
 
 pub(crate) fn run_step(step: &Step) -> Result<()> {
-    let status = exit_status(step.label(), step.program(), step.arguments())?;
-    ensure_success(step.label(), status)
-}
-
-pub(crate) fn run(label: &str, program: &str, arguments: &[&str]) -> Result<()> {
-    let status = exit_status(label, program, arguments)?;
-    ensure_success(label, status)
-}
-
-fn exit_status<I, S>(label: &str, program: &str, arguments: I) -> Result<ExitStatus>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    Command::new(program)
-        .args(arguments)
+    let status = Command::new(step.program())
+        .args(step.arguments())
         .status()
-        .with_context(|| format!("spawning {label}"))
-}
-
-fn ensure_success(label: &str, status: ExitStatus) -> Result<()> {
+        .with_context(|| format!("spawning {}", step.label()))?;
     if !status.success() {
-        bail!("{label} failed (exit {})", status.code().unwrap_or(-1));
+        bail!(
+            "{} failed (exit {})",
+            step.label(),
+            status.code().unwrap_or(-1)
+        );
     }
     Ok(())
-}
-
-pub(crate) fn result(scope: Verb, status: Status) {
-    println!("RESULT scope={scope} status={status}");
 }

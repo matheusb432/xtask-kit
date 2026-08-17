@@ -1,29 +1,24 @@
-//! Release workflow.
-
 use anyhow::Result;
 use clap::Args;
 
-use crate::{
-    process::{self, Status},
-    verb::Verb,
-    verbs::test,
-};
+use crate::{process, task::Step, verbs::test};
 
 #[derive(Args)]
 pub(crate) struct ShipArguments {
     /// Skip the test preflight.
     #[arg(short = 'f', long)]
-    pub(crate) force: bool,
+    force: bool,
 }
 
-pub(crate) fn run(force: bool) -> Result<()> {
-    if force {
+pub(crate) fn run(arguments: &ShipArguments) -> Result<()> {
+    if arguments.force {
         eprintln!("ship: skipping the test preflight");
     } else {
         test::run_all()?;
     }
-    // Replace with the release build.
-    process::run(Verb::SHIP.as_str(), "true", &[])?;
-    process::result(Verb::SHIP, Status::Pass);
-    Ok(())
+    process::run_step(&Step::new(
+        "ship",
+        "cargo",
+        ["build", "--release", "--workspace"],
+    ))
 }

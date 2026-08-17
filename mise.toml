@@ -6,20 +6,17 @@ lockfile = true
 locked = true
 
 [tools]
-rust = [
-  { version = "1.97.1", profile = "minimal", components = [
-    "clippy",
-    "rustfmt",
-    "llvm-tools",
-  ] },
-  { version = "nightly-2026-06-23", profile = "minimal", components = [
-    "rustfmt",
-  ] },
-]
+rust = { version = "1.97.1", profile = "minimal", components = [
+  "clippy",
+  "rustfmt",
+  "llvm-tools",
+] }
 just = "1.56.0"
-rumdl = "0.2.41"
-ast-grep = "0.44.1"
 "cargo-binstall" = "1.21.1"
+"cargo:cargo-generate" = { version = "0.23.14", depends = [
+  "rust",
+  "cargo-binstall",
+] }
 "cargo:cargo-llvm-cov" = { version = "0.8.7", depends = [
   "rust",
   "cargo-binstall",

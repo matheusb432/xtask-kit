@@ -1,13 +1,9 @@
-//! Repository automation.
-
 use anyhow::Result;
 use clap::Parser;
 
 mod cli;
 mod process;
-mod project;
 mod task;
-mod verb;
 mod verbs;
 
 fn main() {
@@ -22,7 +18,7 @@ fn run() -> Result<()> {
 
     match cli::Cli::parse().command {
         Command::Test(arguments) => verbs::test::run(&arguments),
-        Command::Up(arguments) => verbs::up::run(arguments.profile()),
-        Command::Ship(arguments) => verbs::ship::run(arguments.force),
+        Command::Up(arguments) => verbs::up::run(&arguments),
+        Command::Ship(arguments) => verbs::ship::run(&arguments),
     }
 }

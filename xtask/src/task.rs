@@ -1,16 +1,16 @@
-//! Command plans and execution.
+use std::ffi::OsString;
 
 pub(crate) struct Step {
     label: String,
     program: String,
-    arguments: Vec<String>,
+    arguments: Vec<OsString>,
 }
 
 impl Step {
     pub(crate) fn new(
         label: impl Into<String>,
         program: impl Into<String>,
-        arguments: impl IntoIterator<Item: Into<String>>,
+        arguments: impl IntoIterator<Item: Into<OsString>>,
     ) -> Self {
         Self {
             label: label.into(),
@@ -21,7 +21,7 @@ impl Step {
 
     pub(crate) fn with_arguments(
         mut self,
-        arguments_extra: impl IntoIterator<Item: Into<String>>,
+        arguments_extra: impl IntoIterator<Item: Into<OsString>>,
     ) -> Self {
         self.arguments
             .extend(arguments_extra.into_iter().map(Into::into));
@@ -36,7 +36,7 @@ impl Step {
         &self.program
     }
 
-    pub(crate) fn arguments(&self) -> &[String] {
+    pub(crate) fn arguments(&self) -> &[OsString] {
         &self.arguments
     }
 }

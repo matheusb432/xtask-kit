@@ -1,11 +1,6 @@
-//! CLI definition.
-
 use clap::{Parser, Subcommand};
 
-use crate::{
-    verb::Verb,
-    verbs::{ship::ShipArguments, test::TestArguments, up::UpArguments},
-};
+use crate::verbs::{Verb, ship::ShipArguments, test::TestArguments, up::UpArguments};
 
 #[derive(Parser)]
 #[command(
@@ -26,7 +21,7 @@ pub(crate) enum Command {
     /// Run the app.
     #[command(name = Verb::UP.as_str())]
     Up(UpArguments),
-    /// Run the release stub.
+    /// Test and build release artifacts.
     #[command(name = Verb::SHIP.as_str())]
     Ship(ShipArguments),
 }
