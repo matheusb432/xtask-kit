@@ -36,14 +36,14 @@ just ship # creates release artifacts
 ```sh
 cargo run -p xtask -- fmt # runs fmt via the xtask
 just fmt # wired up justfile recipe provides less verbose cmd.
-xtask fmt # or you can also configure a shim to make running `xtask` invoke the xtask clap cli surface directlys
+xtask fmt # or you can also configure a shim to make running `xtask` invoke the xtask clap cli surface directly
 ```
 
 note: the shim to make `xtask foo` run is dependent on your shell env, no script here sets that up for a repo.
 
 ## Design notes
 
-The idea is to keep a consistent API throughout your project's lifecycle, as it scales. When devs jump between many different projects on the same day (and with AI becoming as prominent as it is), keeping a strict api surface for core project commands makes building things feel nicer.
+The idea is to keep a consistent automation commands API throughout your project's lifecycle as it scales. When devs jump between many different projects on the same day (and with AI becoming as prominent as it is), keeping a strict api surface for core project commands makes building things feel nicer.
 
 ### When to use or not use this
 
