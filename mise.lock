@@ -26,11 +26,3 @@ backend = "aqua:casey/just"
 checksum = "sha256:fa2a8ec1015d9df5330941ade12437488fc40d33f9c9f8cd4eb70a26de11b639"
 url = "https://github.com/casey/just/releases/download/1.56.0/just-1.56.0-x86_64-unknown-linux-musl.tar.gz"
 url_api = "https://api.github.com/repos/casey/just/releases/assets/472074624"
-
-[[tools.rust]]
-version = "1.98.0"
-backend = "core:rust"
-
-[tools.rust.options]
-components = "clippy,llvm-tools,rustfmt"
-profile = "minimal"
